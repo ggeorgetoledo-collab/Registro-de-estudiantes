@@ -3102,9 +3102,9 @@ function renderIndicadores(group){
     <div class="card app-font">
       <div class="flex-between" style="gap:8px; flex-wrap:wrap;">
         <h2 style="border:none; margin:0; padding:0;">Agregar indicador de evaluación</h2>
-        <button class="btn btn-outline btn-sm" onclick="importProcessIndicators()">📄 Importar rúbrica desde Word</button>
+        <button class="btn btn-outline btn-sm" onclick="importProcessIndicators()">📄 Importar rúbrica desde Word o PDF</button>
       </div>
-      <p class="muted" style="margin-top:10px;">Define cuántos niveles de logro tendrá cada indicador (por ejemplo, 3, 4 o 5 niveles). Si tienes la rúbrica de proceso en Word, impórtala: cada fila será un indicador y su puntaje máximo, sus niveles.</p>
+      <p class="muted" style="margin-top:10px;">Define cuántos niveles de logro tendrá cada indicador (por ejemplo, 3, 4 o 5 niveles). Si tienes la rúbrica de proceso en Word o PDF, impórtala: cada fila será un indicador y su puntaje máximo, sus niveles.</p>
       <div class="row">
         <div style="flex:1; min-width:200px;">
           <label>Nombre del indicador</label>
@@ -10825,7 +10825,7 @@ function openRubricEditor(evalId){
       <p class="muted">Escribe un indicador por línea. Cada uno se corrige con Logrado (3), Medianamente logrado (2), Por lograr (1) o No logrado (0). Si un indicador vale más o menos de 3 puntos, agrégalo al final con una barra: <em>Resuelve el sistema | 6</em>. Para un indicador que se evalúa por grupo, agrega <em>| grupal</em>: <em>Presenta el trabajo | 6 | grupal</em>.</p>
       ${(()=>{ const src = rubricSourcesFor(ev.id); return src.length ? `<label for="rubricCopyFrom" style="margin-top:4px;">Copiar de otra evaluación (sin escribir)</label>
       <select id="rubricCopyFrom" onchange="copyRubricInto(this.value); this.value='';"><option value="">Elegir evaluación con rúbrica…</option>${src.map(x=> `<option value="${x.g.id}::${x.e.id}">${escapeHtml(x.g.name)} · ${escapeHtml(x.e.name)} (${x.e.rubric.items.length} ind.)</option>`).join('')}</select>` : ''; })()}
-      <div class="flex-between" style="gap:8px; flex-wrap:wrap; margin-top:10px;"><label for="rubricLines" style="margin:0;">Indicadores</label><span class="row" style="gap:6px;"><button type="button" class="btn btn-outline btn-sm" onclick="importRubricForEval()">📄 Importar desde Word</button><button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('rubricEditorOverlay').remove(); attachRubricFile('${ev.id}')">📎 Adjuntar archivo</button></span></div>
+      <div class="flex-between" style="gap:8px; flex-wrap:wrap; margin-top:10px;"><label for="rubricLines" style="margin:0;">Indicadores</label><span class="row" style="gap:6px;">${ev.rubricFile && /\.(pdf|docx)$/i.test(ev.rubricFile.name) ? `<button type="button" class="btn btn-accent btn-sm" onclick="readAttachedRubric('${ev.id}')">📎 Leer el archivo adjunto</button>` : ''}<button type="button" class="btn btn-outline btn-sm" onclick="importRubricForEval()">📄 Importar desde Word o PDF</button><button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('rubricEditorOverlay').remove(); attachRubricFile('${ev.id}')">📎 Adjuntar archivo</button></span></div>
       <textarea id="rubricLines" style="min-height:180px;" placeholder="Identifica los datos del problema&#10;Plantea la ecuación | 6&#10;Resuelve correctamente&#10;Comunica la respuesta">${escapeHtml(lines)}</textarea>
       <p class="muted" style="font-size:0.8rem;" id="rubricTotalHint"></p>
       <div class="row" style="margin-top:12px;"><button class="btn btn-accent btn-sm" onclick="saveRubric('${ev.id}')">Guardar rúbrica</button></div>
@@ -11095,7 +11095,7 @@ function attachRubricFile(evalId){
 async function handleRubricFile(evalId, file){
   const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
   if(!ev) return;
-  const isDocx = /\.docx$/i.test(file.name);
+  const isDocx = /\.docx$/i.test(file.name) || isPdfFile(file);
   let blob = await shrinkImage(file);
   if(blob.size > 15 * 1024 * 1024){ showToast('El archivo pesa más de 15 MB. Prueba con una foto o un PDF más liviano.'); return; }
   let name = file.name;
@@ -11122,7 +11122,7 @@ async function handleRubricFile(evalId, file){
   // Si es Word, ofrece leer la tabla y armar la rúbrica sola
   if(isDocx && !ev.entregaLink){
     let items = [];
-    try{ items = rubricRowsToItems(await docxToTableRows(file)); }catch(e){}
+    try{ items = rubricRowsToItems(await fileToTableRows(file)); }catch(e){ if(isPdfFile(file)) showToast('No pude leer la tabla del PDF: ' + (e.message || e)); }
     if(items.length && confirm(`Encontré ${items.length} indicador(es) en la tabla de "${file.name}". ¿Armar la rúbrica con ellos? (podrás revisarlos antes de guardar)`)){
       openRubricEditor(ev.id);
       importRubricForEval();
@@ -11141,6 +11141,21 @@ async function getRubricFileBlob(ev){
   }
   return blob;
 }
+// Lee la tabla del archivo ya adjunto (PDF o Word) y la deja lista para revisar en la rúbrica
+async function readAttachedRubric(evalId){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !ev.rubricFile) return;
+  let items = [];
+  try{
+    const blob = await getRubricFileBlob(ev);
+    if(!blob){ if(!ev.rubricFile.driveId) showToast('El archivo se adjuntó en otro dispositivo y no está en Drive. Vuelve a adjuntarlo aquí.'); return; }
+    items = rubricRowsToItems(await fileToTableRows(new File([blob], ev.rubricFile.name, { type: ev.rubricFile.mime })));
+  }catch(e){ showToast('No pude leer la tabla: ' + (e.message || e)); return; }
+  if(!items.length){ showToast('No encontré una tabla con indicadores en "' + ev.rubricFile.name + '". Escríbelos o pégalos en el cuadro.'); return; }
+  if(!document.getElementById('rubricEditorOverlay')) openRubricEditor(ev.id);
+  importRubricForEval();
+  setTableImportItems(items, ev.rubricFile.name);
+}
 async function openRubricFile(evalId){
   const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
   if(!ev || !ev.rubricFile) return;
@@ -11153,7 +11168,7 @@ async function openRubricFile(evalId){
   const old = document.getElementById('rubricFileOverlay'); if(old) old.remove();
   const ov = document.createElement('div');
   ov.className = 'modal-overlay'; ov.id = 'rubricFileOverlay';
-  const close = `URL.revokeObjectURL('${url}'); document.getElementById('rubricFileOverlay').remove()`;
+  const close = `window.URL.revokeObjectURL('${url}'); document.getElementById('rubricFileOverlay').remove()`;
   ov.innerHTML = `
     <div class="modal-box app-font" style="max-width:${isImg ? '900px' : '420px'};">
       <button class="modal-close" onclick="${close}" aria-label="Cerrar">✕</button>
@@ -11162,6 +11177,7 @@ async function openRubricFile(evalId){
       <div class="row" style="gap:8px; margin-top:12px;">
         ${isImg ? '' : `<a class="btn btn-accent btn-sm" href="${url}" target="_blank" rel="noopener">Abrir</a>`}
         <a class="btn btn-outline btn-sm" href="${url}" download="${escapeHtml(f.name)}">Descargar</a>
+        ${/\.(pdf|docx)$/i.test(f.name) && !ev.entregaLink ? `<button class="btn btn-accent btn-sm" onclick="${close}; readAttachedRubric('${ev.id}')">📋 Armar la rúbrica con este archivo</button>` : ''}
         <button class="btn btn-outline btn-sm" onclick="${close}; attachRubricFile('${ev.id}')">Cambiar archivo</button>
         <button class="btn btn-danger btn-sm" onclick="${close}; removeRubricFile('${ev.id}')">Quitar</button>
       </div>
@@ -11197,7 +11213,7 @@ function rubricRowsToItems(rows){
     if(r === header) return;
     let ci = 0;
     if(/^\d+[.)]?$/.test(r[0] || '') && r[1]) ci = 1;              // primera columna = numeración
-    const text = r[ci];
+    let text = r[ci];
     if(!text) return;
     if(/^(indicador(es)?|criterio(s)?|aspecto(s)?( a evaluar)?|dimensi[oó]n|descriptor(es)?|nivel(es)?( de logro)?|total|puntaje total)\b/i.test(text)) return;
     if(r.slice(ci + 1).every(c=> !c) && r.length > 2) return;      // fila de título que abarca la tabla
@@ -11213,6 +11229,10 @@ function rubricRowsToItems(rows){
       });
       if(nums.length) pts = Math.max(...nums);
     }
+    let ptsIn = null;   // puntaje escrito en el mismo indicador, como "Resuelve la ecuación (6 pts)"
+    const mIn = text.match(/\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:pts?\.?|puntos?|ptos?\.?)\s*[\)\]]/i);
+    if(mIn){ ptsIn = numOf(mIn[1]); text = text.replace(mIn[0], ' ').replace(/\s+/g, ' ').trim(); }
+    if(ptsIn) pts = ptsIn;
     const grupal = r.some((c, k)=> k !== ci && /^(grupal|g)$/i.test(c)) || /\((grupal|g)\)\s*$/i.test(text);
     out.push({ text: text.replace(/\s*\((grupal|g)\)\s*$/i, ''), pts: pts && pts > 0 ? pts : null, grupal });
   });
@@ -11234,6 +11254,127 @@ async function docxToTableRows(file){
   });
   return rows;
 }
+/* ---- Leer la tabla de una rúbrica en PDF (con texto; un PDF escaneado o foto no trae texto) ----
+   Reconstruye la tabla desde la posición de cada texto: detecta las columnas por dónde empiezan
+   los textos y arma cada fila juntando los bloques de texto que se superponen verticalmente. */
+let pdfJsPromise = null;
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfJsPromise) return pdfJsPromise;
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  pdfJsPromise = new Promise((resolve, reject)=>{
+    const s = document.createElement('script');
+    s.src = base + 'pdf.min.js';
+    s.onload = ()=>{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    s.onerror = ()=>{ pdfJsPromise = null; reject(new Error('Se necesita conexión a internet para leer archivos PDF.')); };
+    document.head.appendChild(s);
+  });
+  return pdfJsPromise;
+}
+function isPdfFile(file){ return !!file && (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf'); }
+async function pdfToTableRows(file){
+  const pdfjs = await loadPdfJs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  // 1) segmentos de texto por línea (un corte horizontal grande separa celdas)
+  const segs = [];
+  const rules = [];   // líneas horizontales de la tabla (bordes de las filas)
+  let offset = 0;
+  for(let p = 1; p <= pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    try{ pdfHorizontalRules(pdfjs, await page.getOperatorList(), vp.width).forEach(y=> rules.push(offset + vp.height - y)); }catch(e){}
+    const items = tc.items.filter(it=> it.str && it.str.trim()).map(it=>{
+      const h = Math.abs(it.height) || Math.abs(it.transform[3]) || 10;
+      return { x0: it.transform[4], x1: it.transform[4] + (it.width || 0), top: offset + vp.height - it.transform[5] - h, h, str: it.str };
+    }).sort((a, b)=> a.top - b.top || a.x0 - b.x0);
+    const lines = [];
+    items.forEach(it=>{
+      const ln = lines.find(l=> Math.abs(l.top - it.top) < Math.max(2.5, it.h * 0.35));
+      if(ln) ln.items.push(it); else lines.push({ top: it.top, items: [it] });
+    });
+    lines.forEach(l=>{
+      l.items.sort((a, b)=> a.x0 - b.x0);
+      let cur = null;
+      l.items.forEach(it=>{
+        if(cur && it.x0 - cur.x1 < Math.max(8, it.h * 0.9)){ cur.text += (it.x0 - cur.x1 > 1 && !/\s$/.test(cur.text) ? ' ' : '') + it.str; cur.x1 = Math.max(cur.x1, it.x1); cur.h = Math.max(cur.h, it.h); }
+        else { cur = { x0: it.x0, x1: it.x1, top: it.top, h: it.h, text: it.str }; segs.push(cur); }
+      });
+    });
+    offset += vp.height + 40;
+  }
+  if(!segs.length) throw new Error('El PDF no tiene texto (parece escaneado o una foto). Copia los indicadores a mano o usa el Word.');
+  // 2) columnas: posiciones de inicio que se repiten
+  const xs = segs.map(s=> s.x0).sort((a, b)=> a - b);
+  const clusters = [];
+  xs.forEach(x=>{ const c = clusters[clusters.length - 1]; if(c && x - c.max < 12){ c.max = x; c.n++; c.sum += x; } else clusters.push({ min: x, max: x, n: 1, sum: x }); });
+  let starts = clusters.filter(c=> c.n >= 2).map(c=> c.min);
+  if(!starts.length) starts = [xs[0]];
+  const colOf = s=>{ let k = 0; starts.forEach((x, i)=>{ if(s.x0 >= x - 6) k = i; }); return k; };
+  // 3a) Si el PDF dibuja los bordes de la tabla, cada franja entre dos bordes es una fila
+  rules.sort((a, b)=> a - b);
+  const ys = rules.filter((y, i)=> i === 0 || y - rules[i - 1] > 2);
+  if(ys.length >= 3){
+    const bands = new Map();
+    segs.slice().sort((a, b)=> a.top - b.top || a.x0 - b.x0).forEach(sg=>{
+      const mid = sg.top + sg.h / 2;
+      const band = ys.filter(y=> y < mid).length;
+      if(!bands.has(band)) bands.set(band, starts.map(()=> []));
+      bands.get(band)[colOf(sg)].push(sg.text);
+    });
+    return [...bands.keys()].sort((a, b)=> a - b).map(k=> bands.get(k).map(t=> t.join(' ').replace(/\s+/g, ' ').trim()));
+  }
+  // 3b) Sin bordes: bloques por columna (líneas seguidas de la misma celda)
+  const blocks = [];
+  starts.forEach((_, k)=>{
+    let cur = null;
+    segs.filter(s=> colOf(s) === k).sort((a, b)=> a.top - b.top).forEach(s=>{
+      if(cur && s.top - cur.bottom < s.h * 0.55){ cur.text += ' ' + s.text; cur.bottom = Math.max(cur.bottom, s.top + s.h); }
+      else { cur = { col: k, top: s.top, bottom: s.top + s.h, text: s.text }; blocks.push(cur); }
+    });
+  });
+  // 4) filas: bloques que se superponen verticalmente
+  blocks.sort((a, b)=> a.top - b.top);
+  const rows = [];
+  let row = null;
+  blocks.forEach(b=>{
+    if(row && b.top < row.bottom - 1){ row.blocks.push(b); row.bottom = Math.max(row.bottom, b.bottom); }
+    else { row = { bottom: b.bottom, blocks: [b] }; rows.push(row); }
+  });
+  return rows.map(r=> starts.map((_, k)=> r.blocks.filter(b=> b.col === k).map(b=> b.text).join(' ').replace(/\s+/g, ' ').trim()));
+}
+// Bordes horizontales: trazos o rectángulos delgados y anchos (en coordenadas de la página)
+function pdfHorizontalRules(pdfjs, opList, pageWidth){
+  const O = pdfjs.OPS, out = [];
+  const mul = (m, n)=> [m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1], m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3], m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5]];
+  const ap = (m, x, y)=> [m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]];
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [];
+  const minW = Math.max(25, pageWidth * 0.05);
+  const addSeg = (a, b)=>{ if(Math.abs(a[1] - b[1]) < 1.5 && Math.abs(a[0] - b[0]) >= minW) out.push((a[1] + b[1]) / 2); };
+  opList.fnArray.forEach((fn, i)=>{
+    const args = opList.argsArray[i];
+    if(fn === O.save) stack.push(ctm.slice());
+    else if(fn === O.restore) ctm = stack.pop() || [1, 0, 0, 1, 0, 0];
+    else if(fn === O.transform) ctm = mul(ctm, args);
+    else if(fn === O.constructPath){
+      const ops = args[0], c = args[1]; let j = 0, cur = null, start = null;
+      ops.forEach(op=>{
+        if(op === O.rectangle){
+          const [x, y, w, h] = c.slice(j, j + 4); j += 4;
+          const p1 = ap(ctm, x, y), p2 = ap(ctm, x + w, y + h);
+          if(Math.abs(p2[1] - p1[1]) < 2.5 && Math.abs(p2[0] - p1[0]) >= minW) out.push((p1[1] + p2[1]) / 2);
+          else if(Math.abs(p2[0] - p1[0]) >= minW){ out.push(p1[1]); out.push(p2[1]); }
+        } else if(op === O.moveTo){ cur = start = ap(ctm, c[j], c[j + 1]); j += 2; }
+        else if(op === O.lineTo){ const nx = ap(ctm, c[j], c[j + 1]); j += 2; if(cur) addSeg(cur, nx); cur = nx; }
+        else if(op === O.curveTo){ cur = ap(ctm, c[j + 4], c[j + 5]); j += 6; }
+        else if(op === O.curveTo2 || op === O.curveTo3){ cur = ap(ctm, c[j + 2], c[j + 3]); j += 4; }
+        else if(op === O.closePath){ if(cur && start) addSeg(cur, start); cur = start; }
+      });
+    }
+  });
+  return out;
+}
+async function fileToTableRows(file){ return isPdfFile(file) ? pdfToTableRows(file) : docxToTableRows(file); }
 function htmlToTableRows(html){
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return [...doc.querySelectorAll('tr')].map(tr=> [...tr.children].map(td=> td.innerText || td.textContent || ''));
@@ -11252,11 +11393,11 @@ function openTableImport(opts){
     <div class="modal-box app-font" style="max-width:720px;">
       <button class="modal-close" onclick="document.getElementById('tableImportOverlay').remove()">✕</button>
       <h2 style="border:none; padding-bottom:0;">📄 ${escapeHtml(opts.title)}</h2>
-      <p class="muted">Usa la tabla de tu rúbrica en Word. Se toma el <strong>indicador</strong> (primera columna) y su <strong>puntaje máximo</strong> (una columna "Puntaje", o el mayor puntaje escrito en los descriptores, como "3 pts"). Revisa la lista antes de agregarla y marca 👥 los indicadores grupales (si en Word escribes "(grupal)" al final del indicador, o una columna con "grupal", se marcan solos).</p>
+      <p class="muted">Usa la tabla de tu rúbrica en Word o PDF. Se toma el <strong>indicador</strong> (primera columna) y su <strong>puntaje máximo</strong> (una columna "Puntaje", o el mayor puntaje escrito en los descriptores, como "3 pts"). Revisa la lista antes de agregarla y marca 👥 los indicadores grupales (si en Word escribes "(grupal)" al final del indicador, o una columna con "grupal", se marcan solos).</p>
       <div class="row" style="gap:8px; align-items:center;">
-        <button class="btn btn-accent btn-sm" onclick="document.getElementById('tableImportFile').click()">Elegir archivo de Word (.docx)</button>
+        <button class="btn btn-accent btn-sm" onclick="document.getElementById('tableImportFile').click()">Elegir archivo Word o PDF</button>
         <span class="muted" style="font-size:0.85rem;">o pega la tabla aquí abajo</span>
-        <input type="file" id="tableImportFile" accept=".docx" style="display:none;">
+        <input type="file" id="tableImportFile" accept=".docx,.pdf,application/pdf" style="display:none;">
       </div>
       <textarea id="tableImportPaste" style="margin-top:8px; min-height:70px;" placeholder="Copia la tabla en Word (selecciónala y Ctrl+C) y pégala aquí (Ctrl+V)."></textarea>
       <div id="tableImportPreview" style="margin-top:10px;"></div>
@@ -11264,7 +11405,7 @@ function openTableImport(opts){
   document.body.appendChild(ov);
   document.getElementById('tableImportFile').addEventListener('change', async e=>{
     const f = e.target.files[0]; if(!f) return;
-    try{ setTableImportItems(rubricRowsToItems(await docxToTableRows(f)), f.name); }
+    try{ setTableImportItems(rubricRowsToItems(await fileToTableRows(f)), f.name); }
     catch(err){ showToast('No se pudo leer el archivo: ' + (err.message || err)); }
   });
   const ta = document.getElementById('tableImportPaste');
@@ -11292,14 +11433,15 @@ function renderTableImportPreview(source){
   const sel = ctx.items.filter(i=> i.on);
   const total = sel.reduce((a,i)=> a + (Number(i.pts) || 0), 0);
   box.innerHTML = `
+    <div class="row" style="margin:0 0 8px; align-items:center; gap:10px;"><button class="btn btn-accent btn-sm" onclick="applyTableImport()" ${sel.length ? '' : 'disabled'}>${escapeHtml(ctx.applyLabel || 'Agregar')} (${sel.length})</button><span class="muted" style="font-size:0.85rem;">Puntaje total: ${fmtNum(total)}</span></div>
     <p style="margin:0 0 6px;"><strong>${ctx.items.length} indicador(es)</strong> encontrados${source ? ' en ' + escapeHtml(source) : ''}. Puedes corregir el texto o el puntaje y quitar filas que no correspondan.</p>
     <div style="overflow-x:auto; max-height:340px; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
     <table>
       <thead><tr><th style="width:36px;"></th><th>Indicador</th><th style="width:96px;">Puntos</th><th style="width:70px; text-align:center;">👥 Grupal</th></tr></thead>
       <tbody>${ctx.items.map((it, i)=> `<tr>
         <td><input type="checkbox" style="width:auto;" ${it.on ? 'checked' : ''} onchange="tableImportCtx.items[${i}].on=this.checked; renderTableImportPreview(${JSON.stringify(source || '').replace(/"/g, '&quot;')})" aria-label="Incluir fila ${i+1}"></td>
-        <td><input type="text" value="${escapeHtml(it.text)}" onchange="tableImportCtx.items[${i}].text=this.value"></td>
-        <td><input type="number" min="1" max="${ctx.maxPts || 100}" step="${ctx.integerPts ? 1 : 0.5}" value="${it.pts}" onchange="tableImportCtx.items[${i}].pts=Number(this.value); tableImportCtx.items[${i}].guessed=false; renderTableImportPreview(${JSON.stringify(source || '').replace(/"/g, '&quot;')})">${it.guessed ? '<div class="muted" style="font-size:0.72rem;">no venía en la tabla</div>' : ''}</td>
+        <td><textarea rows="2" style="min-width:150px; min-height:0; padding:6px 8px; font-size:0.9rem;" onchange="tableImportCtx.items[${i}].text=this.value">${escapeHtml(it.text)}</textarea></td>
+        <td><input type="number" style="width:64px;" min="1" max="${ctx.maxPts || 100}" step="${ctx.integerPts ? 1 : 0.5}" value="${it.pts}" onchange="tableImportCtx.items[${i}].pts=Number(this.value); tableImportCtx.items[${i}].guessed=false; renderTableImportPreview(${JSON.stringify(source || '').replace(/"/g, '&quot;')})">${it.guessed ? '<div class="muted" style="font-size:0.72rem;">no venía en la tabla</div>' : ''}</td>
         <td style="text-align:center;"><input type="checkbox" style="width:auto;" ${it.grupal ? 'checked' : ''} onchange="tableImportCtx.items[${i}].grupal=this.checked" aria-label="Indicador grupal ${i+1}"></td>
       </tr>`).join('')}</tbody>
     </table></div>
@@ -11319,7 +11461,7 @@ function applyTableImport(){
 }
 // Calificaciones: llena el editor de la rúbrica con los indicadores importados
 function importRubricForEval(){
-  openTableImport({ title: 'Importar rúbrica desde Word', applyLabel: 'Usar en la rúbrica', defaultPts: 3,
+  openTableImport({ title: 'Importar rúbrica desde Word o PDF', applyLabel: 'Usar en la rúbrica', defaultPts: 3,
     extraHtml: `<label style="display:flex; align-items:center; gap:8px; margin-top:10px;"><input type="checkbox" id="tableImportAppend" style="width:auto;"> Agregar a los indicadores que ya escribí (si no, los reemplaza)</label>`,
     onApply: items=>{
       const ta = document.getElementById('rubricLines'); if(!ta) return;
@@ -11334,7 +11476,7 @@ function importRubricForEval(){
 function importProcessIndicators(){
   const group = getActiveGroup();
   const themes = [...new Set(group.indicators.map(i=> i.tema).filter(Boolean))];
-  openTableImport({ title: 'Importar rúbrica de proceso desde Word', applyLabel: 'Agregar indicadores', defaultPts: 3, maxPts: 10, integerPts: true,
+  openTableImport({ title: 'Importar rúbrica de proceso desde Word o PDF', applyLabel: 'Agregar indicadores', defaultPts: 3, maxPts: 10, integerPts: true,
     extraHtml: `<div style="margin-top:10px;"><label>Unidad / tema para estos indicadores (opcional)</label>${temaSelectHtml('impIndTemaSelect', 'impIndTemaNew', themes, '')}</div>`,
     onApply: items=>{
       const tema = readTemaSelectValue('impIndTemaSelect', 'impIndTemaNew');
