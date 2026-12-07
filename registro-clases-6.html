@@ -279,6 +279,27 @@
   .rubric-sel.rl-2{ background:var(--primary-light); color:var(--primary-dark); border-color:var(--primary-border); }
   .rubric-sel.rl-1{ background:#FBF0D9; color:#7A4F00; border-color:#F0D9A8; }
   .rubric-sel.rl-0{ background:var(--danger-light); color:var(--danger); border-color:var(--danger-border); }
+  .rw-box{ max-width:560px; padding:16px 16px 18px; max-height:92vh; }
+  .rw-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+  .rw-pick{ font-size:0.95rem; padding:8px; }
+  .rw-name{ font-family:'Manrope','Source Sans 3',sans-serif; font-size:1.3rem; font-weight:700; margin:10px 0 2px; line-height:1.2; }
+  .rw-score{ font-size:0.92rem; margin-bottom:10px; }
+  .rw-items{ display:flex; flex-direction:column; gap:10px; }
+  .rw-item{ border:1px solid var(--border); border-radius:12px; padding:9px 10px; }
+  .rw-text{ font-size:0.92rem; margin-bottom:7px; line-height:1.3; }
+  .rw-levels{ display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .rw-lv{ display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:52px; border-radius:10px; border:2px solid var(--border); background:var(--bg); color:var(--text); font:inherit; font-weight:800; font-size:1.05rem; cursor:pointer; padding:4px; -webkit-tap-highlight-color:transparent; }
+  .rw-lv small{ font-weight:600; font-size:0.74rem; opacity:0.8; }
+  .rw-lv.on.rl-3{ background:var(--success-light); color:var(--success); border-color:var(--success); }
+  .rw-lv.on.rl-2{ background:var(--primary-light); color:var(--primary-dark); border-color:var(--primary); }
+  .rw-lv.on.rl-1{ background:#FBF0D9; color:#7A4F00; border-color:#D9A93A; }
+  .rw-lv.on.rl-0{ background:var(--danger-light); color:var(--danger); border-color:var(--danger); }
+  .rw-quick{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+  .rw-auto{ display:flex; align-items:center; gap:6px; margin:0; font-size:0.85rem; }
+  .rw-nav{ display:grid; grid-template-columns:1fr 1.4fr; gap:8px; margin-top:12px; position:sticky; bottom:-18px; background:var(--card-bg); padding:8px 0 4px; }
+  .rw-nav .btn{ min-height:48px; font-size:1rem; }
+  .stk-name-btn{ background:none; border:none; padding:0; font:inherit; color:var(--primary); text-decoration:underline dotted; cursor:pointer; text-align:left; }
+  @media (max-width:600px){ .rw-overlay{ padding:0; align-items:stretch; } .rw-overlay .rw-box{ max-height:100vh; height:100%; border-radius:0; } }
   .an-h{ font-size:1rem; margin:18px 0 8px; }
   .an-tiles{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
   .an-tiles div{ border:1px solid var(--border); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:2px; }
@@ -10675,8 +10696,11 @@ function renderEvalScores(group, evaluation){
       <div class="row" style="gap:6px; margin-bottom:10px;">
         <button class="btn btn-outline btn-sm" onclick="openEvalAnalysis('${evaluation.id}')">📊 Análisis</button>
         ${evaluation.entregaLink ? '' : (hasRubric(evaluation)
-          ? `<button class="btn btn-outline btn-sm" onclick="openRubricEditor('${evaluation.id}')">✎ Editar rúbrica</button><button class="btn btn-danger btn-sm" onclick="removeRubric('${evaluation.id}')">Quitar rúbrica</button>`
+          ? `<button class="btn btn-accent btn-sm" onclick="openRubricWizard('${evaluation.id}')">📱 Corregir uno por uno</button><button class="btn btn-outline btn-sm" onclick="openRubricEditor('${evaluation.id}')">✎ Editar rúbrica</button><button class="btn btn-danger btn-sm" onclick="removeRubric('${evaluation.id}')">Quitar rúbrica</button>`
           : `<button class="btn btn-accent btn-sm" onclick="openRubricEditor('${evaluation.id}')">📋 Corregir con rúbrica</button>`)}
+        ${evaluation.entregaLink ? '' : (evaluation.rubricFile
+          ? `<button class="btn btn-outline btn-sm" onclick="openRubricFile('${evaluation.id}')" title="${escapeHtml(evaluation.rubricFile.name)}">📎 Ver archivo de la rúbrica</button>`
+          : `<button class="btn btn-outline btn-sm" onclick="attachRubricFile('${evaluation.id}')">📎 Adjuntar archivo (Word, PDF o foto)</button>`)}
       </div>
       ${evaluation.entregaLink ? '' : `<div class="${hasRubric(evaluation) && evaluation.rubric.items.some(it=> it.grupal) && !findTeamSet(group, evaluation.teamSetId) ? 'grp-banner' : ''}" style="margin-bottom:10px;">
         ${hasRubric(evaluation) && evaluation.rubric.items.some(it=> it.grupal) && !findTeamSet(group, evaluation.teamSetId) ? `<div><strong>👥 Esta rúbrica tiene indicadores grupales.</strong> Elige los grupos para completarlos una sola vez por grupo.</div>` : ''}
@@ -10701,7 +10725,7 @@ function renderEvalScores(group, evaluation){
             const missing = rub ? rubricMissing(evaluation, s.id) : 0;
             return `
               <tr>
-                <td>${escapeHtml(s.name)}</td>
+                <td>${rub ? `<button type="button" class="stk-name-btn" title="Corregir a este estudiante con botones grandes" onclick="openRubricWizard('${evaluation.id}','${s.id}')">${escapeHtml(s.name)}</button>` : escapeHtml(s.name)}</td>
                 ${rub ? evaluation.rubric.items.map(it=> (it.grupal && !block.plain && block.team && !evalGrpUnlocked.has(evaluation.id + '|' + s.id + '|' + it.id))
                   ? `<td style="padding:4px;" class="from-team">${rubricLevelBadge(evaluation, s.id, it)}<button type="button" class="icon-mini" title="Cambiar solo para este estudiante" aria-label="Cambiar solo para ${escapeHtml(s.name)}" onclick="evalGrpUnlocked.add('${evaluation.id}|${s.id}|${it.id}'); renderEvalScores(getActiveGroup(), getActiveGroup().evaluations.find(e=>e.id==='${evaluation.id}'))">✎</button></td>`
                   : `<td style="padding:4px;"${it.grupal && !block.plain ? ' class="from-team grp-exception"' : ''}>${rubricSelectHtml(evaluation, s.id, it)}</td>`).join('') : ''}
@@ -10799,7 +10823,9 @@ function openRubricEditor(evalId){
       <button class="modal-close" onclick="document.getElementById('rubricEditorOverlay').remove()">✕</button>
       <h2 style="border:none; padding-bottom:0;">📋 Rúbrica de "${escapeHtml(ev.name)}"</h2>
       <p class="muted">Escribe un indicador por línea. Cada uno se corrige con Logrado (3), Medianamente logrado (2), Por lograr (1) o No logrado (0). Si un indicador vale más o menos de 3 puntos, agrégalo al final con una barra: <em>Resuelve el sistema | 6</em>. Para un indicador que se evalúa por grupo, agrega <em>| grupal</em>: <em>Presenta el trabajo | 6 | grupal</em>.</p>
-      <div class="flex-between" style="gap:8px; flex-wrap:wrap;"><label for="rubricLines" style="margin:0;">Indicadores</label><button type="button" class="btn btn-outline btn-sm" onclick="importRubricForEval()">📄 Importar desde Word</button></div>
+      ${(()=>{ const src = rubricSourcesFor(ev.id); return src.length ? `<label for="rubricCopyFrom" style="margin-top:4px;">Copiar de otra evaluación (sin escribir)</label>
+      <select id="rubricCopyFrom" onchange="copyRubricInto(this.value); this.value='';"><option value="">Elegir evaluación con rúbrica…</option>${src.map(x=> `<option value="${x.g.id}::${x.e.id}">${escapeHtml(x.g.name)} · ${escapeHtml(x.e.name)} (${x.e.rubric.items.length} ind.)</option>`).join('')}</select>` : ''; })()}
+      <div class="flex-between" style="gap:8px; flex-wrap:wrap; margin-top:10px;"><label for="rubricLines" style="margin:0;">Indicadores</label><span class="row" style="gap:6px;"><button type="button" class="btn btn-outline btn-sm" onclick="importRubricForEval()">📄 Importar desde Word</button><button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('rubricEditorOverlay').remove(); attachRubricFile('${ev.id}')">📎 Adjuntar archivo</button></span></div>
       <textarea id="rubricLines" style="min-height:180px;" placeholder="Identifica los datos del problema&#10;Plantea la ecuación | 6&#10;Resuelve correctamente&#10;Comunica la respuesta">${escapeHtml(lines)}</textarea>
       <p class="muted" style="font-size:0.8rem;" id="rubricTotalHint"></p>
       <div class="row" style="margin-top:12px;"><button class="btn btn-accent btn-sm" onclick="saveRubric('${ev.id}')">Guardar rúbrica</button></div>
@@ -10851,6 +10877,307 @@ function removeRubric(evalId){
   delete ev.rubric; delete ev.rubricLevels;
   saveState();
   renderEvalScores(group, ev);
+}
+
+/* ============ RÚBRICA DESDE EL TELÉFONO ============
+   1) Corregir uno por uno: un estudiante por pantalla, botones grandes L / ML / PL / NL (sin escribir).
+   2) Copiar la rúbrica de otra evaluación (cualquier curso).
+   3) Adjuntar el archivo de la rúbrica (Word, PDF o foto) a la evaluación: se guarda en el dispositivo
+      y, si Drive está conectado, en la carpeta privada de la app en Drive para verlo desde otros equipos.
+      Si es Word, se ofrece leer su tabla para armar la rúbrica sola. */
+let rubricWizard = null; // { evalId, idx }
+function rwAuto(){ try{ return localStorage.getItem('rw_auto') !== '0'; }catch(e){ return true; } }
+function rwSetAuto(on){ try{ localStorage.setItem('rw_auto', on ? '1' : '0'); }catch(e){} }
+function rwEval(){ const g = getActiveGroup(); return g && rubricWizard ? g.evaluations.find(e=> e.id === rubricWizard.evalId) : null; }
+function rwTeamOf(group, ev, sid){ const set = findTeamSet(group, ev.teamSetId); return set ? (set.teams || []).find(t=> (t.members || []).includes(sid)) || null : null; }
+function openRubricWizard(evalId, sid){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !hasRubric(ev)) return;
+  if(!group.students.length){ showToast('Este curso no tiene estudiantes'); return; }
+  let idx = sid ? group.students.findIndex(s=> s.id === sid) : group.students.findIndex(s=> rubricMissing(ev, s.id) > 0);
+  if(idx < 0) idx = 0;
+  rubricWizard = { evalId, idx };
+  renderRubricWizard();
+}
+function closeRubricWizard(){
+  const ov = document.getElementById('rubricWizardOverlay'); if(ov) ov.remove();
+  const group = getActiveGroup(); const ev = rwEval();
+  rubricWizard = null;
+  if(group && ev && calActiveEvalId === ev.id) renderEvalScores(group, ev);
+}
+function renderRubricWizard(){
+  const group = getActiveGroup(); const ev = rwEval();
+  if(!group || !ev || !hasRubric(ev)){ closeRubricWizard(); return; }
+  const studs = group.students;
+  const i = Math.min(Math.max(rubricWizard.idx, 0), studs.length - 1); rubricWizard.idx = i;
+  const s = studs[i];
+  const lv = (ev.rubricLevels && ev.rubricLevels[s.id]) || {};
+  const score = ev.scores ? ev.scores[s.id] : null;
+  const nota = computeStudentEvalGrade(ev, s.id);
+  const missing = rubricMissing(ev, s.id);
+  const done = studs.filter(x=> rubricMissing(ev, x.id) === 0).length;
+  const team = rwTeamOf(group, ev, s.id);
+  let ov = document.getElementById('rubricWizardOverlay');
+  if(!ov){ ov = document.createElement('div'); ov.className = 'modal-overlay rw-overlay'; ov.id = 'rubricWizardOverlay'; document.body.appendChild(ov); }
+  ov.innerHTML = `
+    <div class="modal-box app-font rw-box">
+      <div class="rw-top">
+        <span class="muted" style="font-size:0.85rem;">${escapeHtml(ev.name)} · ${done}/${studs.length} completos</span>
+        <button class="modal-close" onclick="closeRubricWizard()" aria-label="Cerrar">✕</button>
+      </div>
+      <select class="rw-pick" onchange="rubricWizard.idx=Number(this.value); renderRubricWizard()" aria-label="Elegir estudiante">
+        ${studs.map((x, k)=> `<option value="${k}" ${k === i ? 'selected' : ''}>${rubricMissing(ev, x.id) === 0 ? '✓ ' : ''}${escapeHtml(x.name)}</option>`).join('')}
+      </select>
+      <div class="rw-name">${escapeHtml(s.name)}</div>
+      <div class="rw-score">Puntaje <strong>${score !== null && score !== undefined ? fmtNum(score) : '-'}</strong> de ${fmtNum(ev.totalScore)} · Nota <strong>${nota !== null ? nota.toFixed(1) : '-'}</strong>${missing ? ` · <span style="color:var(--danger);">faltan ${missing}</span>` : ' · ✓'}</div>
+      <div class="rw-items">
+        ${ev.rubric.items.map((it, k)=>{
+          const cur = lv[it.id];
+          const grp = it.grupal && team && !evalGrpUnlocked.has(ev.id + '|' + s.id + '|' + it.id);
+          return `<div class="rw-item">
+            <div class="rw-text"><strong>I${k+1}</strong> ${it.grupal ? '👥 ' : ''}${escapeHtml(it.text)} <span class="muted">· ${fmtNum(Number(it.max) || 3)} pts${grp ? ' · se marca para todo ' + escapeHtml(team.name) : ''}</span></div>
+            <div class="rw-levels">${RUBRIC_LEVELS.map(L=> `<button type="button" class="rw-lv rl-${L.v} ${cur === L.v ? 'on' : ''}" onclick="rwSet('${it.id}', ${L.v})" title="${L.name}" aria-pressed="${cur === L.v}"><span>${L.short}</span><small>${fmtNum(rubricItemPoints(it, L.v))}</small></button>`).join('')}</div>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="rw-quick">
+        <button type="button" class="btn btn-outline btn-sm" onclick="rwFill(3)" ${missing ? '' : 'disabled'}>Lo que falta → L</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="rwClear()">Borrar</button>
+        <label class="rw-auto"><input type="checkbox" style="width:auto;" ${rwAuto() ? 'checked' : ''} onchange="rwSetAuto(this.checked)"> Pasar solo al siguiente</label>
+      </div>
+      <div class="rw-nav">
+        <button type="button" class="btn btn-outline" onclick="rwGo(-1)" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
+        <button type="button" class="btn btn-accent" onclick="rwGo(1)">${i === studs.length - 1 ? 'Terminar ✓' : 'Siguiente ▶'}</button>
+      </div>
+      <p class="muted" style="font-size:0.76rem; margin:8px 0 0;">Toca de nuevo un nivel marcado para quitarlo. Se guarda solo.</p>
+    </div>`;
+}
+// Marca un nivel (y lo aplica a todo el grupo si el indicador es grupal y hay grupos elegidos)
+function rwApply(group, ev, sid, itemId, val){
+  if(!ev.rubricLevels) ev.rubricLevels = {};
+  const it = ev.rubric.items.find(x=> x.id === itemId);
+  const team = it && it.grupal ? rwTeamOf(group, ev, sid) : null;
+  const targets = team && !evalGrpUnlocked.has(ev.id + '|' + sid + '|' + itemId)
+    ? team.members.filter(m=> group.students.some(s=> s.id === m) && (m === sid || !evalGrpUnlocked.has(ev.id + '|' + m + '|' + itemId)))
+    : [sid];
+  targets.forEach(m=>{
+    if(!ev.rubricLevels[m]) ev.rubricLevels[m] = {};
+    if(val === null) delete ev.rubricLevels[m][itemId]; else ev.rubricLevels[m][itemId] = val;
+    recomputeRubricScore(ev, m);
+  });
+}
+function rwAfterChange(wasMissing){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  saveState();
+  renderRubricWizard();
+  const s = group.students[rubricWizard.idx];
+  if(wasMissing > 0 && rubricMissing(ev, s.id) === 0 && rwAuto()){
+    const at = rubricWizard.idx;
+    setTimeout(()=>{ if(rubricWizard && rubricWizard.idx === at) rwGo(1); }, 450);
+  }
+}
+function rwSet(itemId, v){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const s = group.students[rubricWizard.idx];
+  const before = rubricMissing(ev, s.id);
+  const cur = ev.rubricLevels && ev.rubricLevels[s.id] ? ev.rubricLevels[s.id][itemId] : undefined;
+  rwApply(group, ev, s.id, itemId, cur === v ? null : v);
+  if(navigator.vibrate) try{ navigator.vibrate(15); }catch(e){}
+  rwAfterChange(before);
+}
+function rwFill(v){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const s = group.students[rubricWizard.idx];
+  const before = rubricMissing(ev, s.id);
+  const lv = (ev.rubricLevels && ev.rubricLevels[s.id]) || {};
+  ev.rubric.items.forEach(it=>{ if(lv[it.id] === undefined || lv[it.id] === null) rwApply(group, ev, s.id, it.id, v); });
+  rwAfterChange(before);
+}
+function rwClear(){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const s = group.students[rubricWizard.idx];
+  if(!confirm('¿Borrar los niveles marcados de ' + s.name + '?')) return;
+  if(ev.rubricLevels) delete ev.rubricLevels[s.id];
+  recomputeRubricScore(ev, s.id);
+  saveState(); renderRubricWizard();
+}
+function rwGo(d){
+  const group = getActiveGroup(); if(!rubricWizard) return;
+  const n = rubricWizard.idx + d;
+  if(n >= group.students.length){
+    const ev = rwEval();
+    const pend = ev ? group.students.filter(s=> rubricMissing(ev, s.id) > 0).length : 0;
+    closeRubricWizard();
+    showToast(pend ? `Listo. Quedan ${pend} estudiante(s) con indicadores sin marcar.` : 'Listo: todos los estudiantes corregidos.');
+    return;
+  }
+  rubricWizard.idx = Math.max(0, n);
+  renderRubricWizard();
+  const box = document.querySelector('#rubricWizardOverlay .rw-box'); if(box) box.scrollTop = 0;
+}
+
+/* ---- Copiar la rúbrica de otra evaluación (de cualquier curso) ---- */
+function rubricSourcesFor(evalId){
+  const out = [];
+  (state.groups || []).forEach(g=> (g.evaluations || []).forEach(e=>{ if(e.id !== evalId && hasRubric(e)) out.push({ g, e }); }));
+  return out;
+}
+function copyRubricInto(srcKey){
+  if(!srcKey) return;
+  const [gid, eid] = srcKey.split('::');
+  const g = (state.groups || []).find(x=> x.id === gid); const e = g && (g.evaluations || []).find(x=> x.id === eid);
+  const ta = document.getElementById('rubricLines');
+  if(!e || !ta) return;
+  if(ta.value.trim() && !confirm('¿Reemplazar los indicadores escritos por los de "' + e.name + '"?')) return;
+  ta.value = e.rubric.items.map(it=> it.text.replace(/\|/g, '/') + ((Number(it.max) || 3) !== 3 ? ' | ' + it.max : '') + (it.grupal ? ' | grupal' : '')).join('\n');
+  ta.dispatchEvent(new Event('input'));
+  showToast('Rúbrica copiada: revísala y presiona "Guardar rúbrica"');
+}
+
+/* ---- Archivo de la rúbrica adjunto a la evaluación ---- */
+const RUB_FILE_DB = 'registroClasesRubricFiles';
+let rubFileDbPromise = null;
+function rubFileDb(){
+  if(rubFileDbPromise) return rubFileDbPromise;
+  rubFileDbPromise = new Promise((resolve, reject)=>{
+    if(!('indexedDB' in window)){ reject(new Error('Este navegador no permite guardar archivos')); return; }
+    const req = indexedDB.open(RUB_FILE_DB, 1);
+    req.onupgradeneeded = ()=> req.result.createObjectStore('files');
+    req.onsuccess = ()=> resolve(req.result);
+    req.onerror = ()=>{ rubFileDbPromise = null; reject(req.error); };
+  });
+  return rubFileDbPromise;
+}
+function rubFileTx(mode, fn){
+  return rubFileDb().then(db=> new Promise((resolve, reject)=>{
+    const tx = db.transaction('files', mode);
+    const req = fn(tx.objectStore('files'));
+    tx.oncomplete = ()=> resolve(req ? req.result : undefined);
+    tx.onerror = ()=> reject(tx.error); tx.onabort = ()=> reject(tx.error);
+  }));
+}
+const rubFileGet = key=> rubFileTx('readonly', st=> st.get(key)).catch(()=> null);
+const rubFilePut = (key, blob)=> rubFileTx('readwrite', st=> st.put(blob, key));
+const rubFileDel = key=> rubFileTx('readwrite', st=> st.delete(key)).catch(()=>{});
+function driveReady(){ try{ return isDriveTokenValid(loadStoredDriveToken()); }catch(e){ return false; } }
+async function uploadRubricFileToDrive(name, mime, blob){
+  const boundary = 'rubricFile' + Date.now();
+  const meta = { name: 'rubrica-adjunta-' + name, parents: ['appDataFolder'] };
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${mime || 'application/octet-stream'}\r\n\r\n`,
+    blob, `\r\n--${boundary}--`]);
+  const res = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  return (await res.json()).id;
+}
+// Reduce fotos grandes del teléfono (máx. 2000 px, JPEG) para que suban rápido
+function shrinkImage(file){
+  return new Promise(resolve=>{
+    if(!/^image\//.test(file.type) || file.size < 1200000){ resolve(file); return; }
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = ()=>{
+      const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b=> resolve(b && b.size < file.size ? b : file), 'image/jpeg', 0.85);
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+function attachRubricFile(evalId){
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.docx,.pdf,.doc,.xlsx,image/*';
+  inp.onchange = ()=>{ const f = inp.files && inp.files[0]; if(f) handleRubricFile(evalId, f); };
+  inp.click();
+}
+async function handleRubricFile(evalId, file){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev) return;
+  const isDocx = /\.docx$/i.test(file.name);
+  let blob = await shrinkImage(file);
+  if(blob.size > 15 * 1024 * 1024){ showToast('El archivo pesa más de 15 MB. Prueba con una foto o un PDF más liviano.'); return; }
+  let name = file.name;
+  if(blob !== file && blob.type === 'image/jpeg') name = name.replace(/\.[^.]+$/, '') + '.jpg';
+  const mime = blob.type || file.type || 'application/octet-stream';
+  const key = uid();
+  try{ await rubFilePut(key, blob); }
+  catch(e){ showToast('No se pudo guardar el archivo en este dispositivo: ' + (e.message || e)); return; }
+  let driveId = null;
+  if(driveReady()){
+    showToastQuick('Subiendo el archivo a Drive…');
+    try{ driveId = await uploadRubricFileToDrive(name, mime, blob); }
+    catch(e){ console.error(e); }
+  }
+  const old = ev.rubricFile;
+  ev.rubricFile = { name, mime, size: blob.size, key, driveId, addedAt: Date.now() };
+  saveState();
+  if(old){
+    if(old.key) rubFileDel(old.key);
+    if(old.driveId && driveReady()) driveFetch(`https://www.googleapis.com/drive/v3/files/${old.driveId}`, { method: 'DELETE' }).catch(()=>{});
+  }
+  if(calActiveEvalId === ev.id) renderEvalScores(group, ev);
+  showToast(driveId ? '📎 Archivo adjunto (también en Drive, para verlo en otros equipos)' : '📎 Archivo adjunto en este dispositivo' + (driveReady() ? ' (no se pudo subir a Drive)' : ' (conecta Drive para verlo en otros equipos)'));
+  // Si es Word, ofrece leer la tabla y armar la rúbrica sola
+  if(isDocx && !ev.entregaLink){
+    let items = [];
+    try{ items = rubricRowsToItems(await docxToTableRows(file)); }catch(e){}
+    if(items.length && confirm(`Encontré ${items.length} indicador(es) en la tabla de "${file.name}". ¿Armar la rúbrica con ellos? (podrás revisarlos antes de guardar)`)){
+      openRubricEditor(ev.id);
+      importRubricForEval();
+      setTableImportItems(items, file.name);
+    }
+  }
+}
+async function getRubricFileBlob(ev){
+  const f = ev.rubricFile; if(!f) return null;
+  let blob = f.key ? await rubFileGet(f.key) : null;
+  if(!blob && f.driveId){
+    if(!driveReady()){ showToast('El archivo está en Drive: conecta Google Drive para abrirlo en este equipo.'); return null; }
+    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${f.driveId}?alt=media`);
+    blob = await res.blob();
+    if(f.key) rubFilePut(f.key, blob).catch(()=>{});
+  }
+  return blob;
+}
+async function openRubricFile(evalId){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !ev.rubricFile) return;
+  let blob = null;
+  try{ blob = await getRubricFileBlob(ev); }catch(e){ showToast('No se pudo abrir el archivo: ' + (e.message || e)); return; }
+  if(!blob){ if(!ev.rubricFile.driveId) showToast('El archivo se adjuntó en otro dispositivo y no está en Drive. Vuelve a adjuntarlo aquí.'); return; }
+  const url = URL.createObjectURL(blob);
+  const f = ev.rubricFile;
+  const isImg = /^image\//.test(f.mime);
+  const old = document.getElementById('rubricFileOverlay'); if(old) old.remove();
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay'; ov.id = 'rubricFileOverlay';
+  const close = `URL.revokeObjectURL('${url}'); document.getElementById('rubricFileOverlay').remove()`;
+  ov.innerHTML = `
+    <div class="modal-box app-font" style="max-width:${isImg ? '900px' : '420px'};">
+      <button class="modal-close" onclick="${close}" aria-label="Cerrar">✕</button>
+      <h2 style="border:none; padding-bottom:0;">📎 ${escapeHtml(f.name)}</h2>
+      ${isImg ? `<img src="${url}" alt="Rúbrica adjunta" style="width:100%; height:auto; border-radius:10px; border:1px solid var(--border);">` : `<p class="muted">Ábrelo con la app de tu teléfono (Word, visor de PDF…).</p>`}
+      <div class="row" style="gap:8px; margin-top:12px;">
+        ${isImg ? '' : `<a class="btn btn-accent btn-sm" href="${url}" target="_blank" rel="noopener">Abrir</a>`}
+        <a class="btn btn-outline btn-sm" href="${url}" download="${escapeHtml(f.name)}">Descargar</a>
+        <button class="btn btn-outline btn-sm" onclick="${close}; attachRubricFile('${ev.id}')">Cambiar archivo</button>
+        <button class="btn btn-danger btn-sm" onclick="${close}; removeRubricFile('${ev.id}')">Quitar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+}
+function removeRubricFile(evalId){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !ev.rubricFile) return;
+  if(!confirm('¿Quitar el archivo adjunto de esta evaluación? (la rúbrica y los niveles marcados no cambian)')) return;
+  const f = ev.rubricFile;
+  delete ev.rubricFile;
+  saveState();
+  if(f.key) rubFileDel(f.key);
+  if(f.driveId && driveReady()) driveFetch(`https://www.googleapis.com/drive/v3/files/${f.driveId}`, { method: 'DELETE' }).catch(()=>{});
+  if(calActiveEvalId === ev.id) renderEvalScores(group, ev);
 }
 
 
