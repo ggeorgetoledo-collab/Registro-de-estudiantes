@@ -298,8 +298,27 @@
   .rw-auto{ display:flex; align-items:center; gap:6px; margin:0; font-size:0.85rem; }
   .rw-nav{ display:grid; grid-template-columns:1fr 1.4fr; gap:8px; margin-top:12px; position:sticky; bottom:-18px; background:var(--card-bg); padding:8px 0 4px; }
   .rw-nav .btn{ min-height:48px; font-size:1rem; }
+  .rw-team{ margin:4px 0 10px; padding:8px 10px; border:1px dashed var(--border); border-radius:10px; }
+  .rw-chips{ display:flex; gap:5px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:thin; }
+  .rw-chip{ flex:0 0 auto; min-width:34px; height:34px; border-radius:9px; border:2px solid var(--border); background:var(--bg); color:var(--text-dim); font:inherit; font-weight:700; font-size:0.85rem; cursor:pointer; }
+  .rw-chip.set.rl-3{ background:var(--success-light); color:var(--success); border-color:var(--success-border); }
+  .rw-chip.set.rl-2{ background:var(--primary-light); color:var(--primary-dark); border-color:var(--primary-border); }
+  .rw-chip.set.rl-1{ background:#FBF0D9; color:#7A4F00; border-color:#F0D9A8; }
+  .rw-chip.set.rl-0{ background:var(--danger-light); color:var(--danger); border-color:var(--danger-border); }
+  .rw-chip.cur{ border-color:var(--text); color:var(--text); box-shadow:0 0 0 2px var(--primary-light); }
+  .rw-opts{ display:flex; flex-direction:column; gap:8px; }
+  .rw-opt{ display:flex; flex-direction:column; align-items:stretch; gap:3px; text-align:left; width:100%; min-height:52px; border-radius:12px; border:2px solid var(--border); background:var(--bg); color:var(--text); font:inherit; cursor:pointer; padding:9px 11px; -webkit-tap-highlight-color:transparent; }
+  .rw-opt-head{ display:flex; align-items:center; gap:7px; font-weight:700; font-size:0.95rem; }
+  .rw-opt-lv{ display:inline-flex; align-items:center; justify-content:center; min-width:34px; height:24px; border-radius:7px; background:var(--card-bg); border:1px solid var(--border); font-size:0.82rem; font-weight:800; }
+  .rw-opt-pts{ margin-left:auto; font-size:0.85rem; opacity:0.85; white-space:nowrap; }
+  .rw-opt-desc{ font-size:0.88rem; line-height:1.32; color:var(--text-dim); }
+  .rw-opt.on .rw-opt-desc{ color:inherit; }
+  .rw-opt.on.rl-3{ background:var(--success-light); color:var(--success); border-color:var(--success); }
+  .rw-opt.on.rl-2{ background:var(--primary-light); color:var(--primary-dark); border-color:var(--primary); }
+  .rw-opt.on.rl-1{ background:#FBF0D9; color:#7A4F00; border-color:#D9A93A; }
+  .rw-opt.on.rl-0{ background:var(--danger-light); color:var(--danger); border-color:var(--danger); }
   .stk-name-btn{ background:none; border:none; padding:0; font:inherit; color:var(--primary); text-decoration:underline dotted; cursor:pointer; text-align:left; }
-  @media (max-width:600px){ .rw-overlay{ padding:0; align-items:stretch; } .rw-overlay .rw-box{ max-height:100vh; height:100%; border-radius:0; } }
+  @media (max-width:600px){ .modal-overlay.rw-overlay{ padding:0; align-items:stretch; } .modal-overlay.rw-overlay .modal-box.rw-box{ max-width:none; max-height:none; height:100%; border-radius:0; padding:14px 14px 0; } .rw-nav{ bottom:0; padding-bottom:12px; } }
   .an-h{ font-size:1rem; margin:18px 0 8px; }
   .an-tiles{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
   .an-tiles div{ border:1px solid var(--border); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:2px; }
@@ -10762,7 +10781,14 @@ const RUBRIC_LEVELS = [
 ];
 function fmtNum(n){ return (n === null || n === undefined) ? '-' : String(Math.round(n * 100) / 100).replace('.', ','); }
 function hasRubric(ev){ return !!(ev && ev.rubric && Array.isArray(ev.rubric.items) && ev.rubric.items.length); }
-function rubricItemPoints(it, level){ return (Number(it.max) || 3) * level / 3; }
+// Puntos de un nivel: proporcional al máximo (L completo, ML 2/3, PL 1/3, NL 0), o los puntos propios del indicador
+// cuando la rúbrica original los trae (por ejemplo, un criterio con el nivel 3 "No aplica": 0, 1 y 2 puntos).
+function rubricItemPoints(it, level){
+  if(it && it.lvPts && it.lvPts[level] !== undefined && it.lvPts[level] !== null) return Number(it.lvPts[level]);
+  return (Number(it.max) || 3) * level / 3;
+}
+function rubricLevelsFor(it){ return it && it.lvPts ? RUBRIC_LEVELS.filter(L=> it.lvPts[L.v] !== undefined && it.lvPts[L.v] !== null) : RUBRIC_LEVELS; }
+function rubricDescOf(it, v){ return it && it.desc ? (it.desc[v] || '') : ''; }
 function rubricMissing(ev, sid){
   const lv = (ev.rubricLevels && ev.rubricLevels[sid]) || {};
   return ev.rubric.items.filter(it=> lv[it.id] === undefined || lv[it.id] === null).length;
@@ -10787,7 +10813,7 @@ function rubricSelectHtml(ev, sid, it){
   const cls = !has ? '' : (lv === 3 ? 'rl-3' : lv === 2 ? 'rl-2' : lv === 1 ? 'rl-1' : 'rl-0');
   return `<select class="rubric-sel ${cls}" title="${escapeHtml(it.text)}" onchange="setRubricLevel('${ev.id}','${sid}','${it.id}', this.value)">
     <option value="" ${!has ? 'selected' : ''}>—</option>
-    ${RUBRIC_LEVELS.map(L=> `<option value="${L.v}" ${has && lv === L.v ? 'selected' : ''}>${L.short} · ${fmtNum(rubricItemPoints(it, L.v))}</option>`).join('')}
+    ${rubricLevelsFor(it).map(L=> `<option value="${L.v}" ${has && lv === L.v ? 'selected' : ''}>${L.short} · ${fmtNum(rubricItemPoints(it, L.v))}</option>`).join('')}
   </select>`;
 }
 function rubricLegendHtml(ev){
@@ -10836,6 +10862,7 @@ function openRubricEditor(evalId){
   ta.addEventListener('input', hint); hint();
 }
 // Formato por línea: "Indicador | puntos | grupal" (puntos y grupal son opcionales, en cualquier orden)
+const rubricImportMeta = {};   // descriptores y puntos por nivel de indicadores importados o copiados (por texto)
 function parseRubricLines(text){
   return String(text || '').split('\n').map(l=> l.trim()).filter(Boolean).map(l=>{
     const parts = l.split('|').map(x=> x.trim());
@@ -10855,7 +10882,14 @@ function saveRubric(evalId){
   if(!parsed.length){ showToast('Escribe al menos un indicador'); return; }
   const prev = hasRubric(ev) ? ev.rubric.items : [];
   // Conserva los niveles ya corregidos de los indicadores que mantienen su texto
-  const items = parsed.map((x, i)=>{ const same = prev.find(p=> p.text === x.text) || (prev[i] && !parsed.some(q=> q.text === prev[i].text) ? prev[i] : null); return { id: same ? same.id : uid(), text: x.text, max: x.max, ...(x.grupal ? { grupal: true } : {}) }; });
+  const items = parsed.map((x, i)=>{
+    const same = prev.find(p=> p.text === x.text) || (prev[i] && !parsed.some(q=> q.text === prev[i].text) ? prev[i] : null);
+    const meta = rubricImportMeta[x.text] || (same && same.text === x.text ? same : null) || {};
+    let lvPts = meta.lvPts || null;
+    if(lvPts && Math.max(...Object.values(lvPts).map(Number)) !== x.max) lvPts = null;   // cambió el puntaje: vuelve a proporcional
+    return { id: same ? same.id : uid(), text: x.text, max: x.max, ...(x.grupal ? { grupal: true } : {}), ...(meta.desc ? { desc: meta.desc } : {}), ...(lvPts ? { lvPts } : {}) };
+  });
+  Object.keys(rubricImportMeta).forEach(k=> delete rubricImportMeta[k]);
   const hadScores = !hasRubric(ev) && Object.values(ev.scores || {}).some(v=> v !== null && v !== undefined);
   if(hadScores && !confirm('Esta evaluación ya tiene puntajes ingresados. Al usar la rúbrica, el puntaje de cada estudiante se calculará con los niveles que marques (los puntajes actuales se reemplazan cuando corrijas a ese estudiante). ¿Continuar?')) return;
   ev.rubric = { items };
@@ -10885,19 +10919,30 @@ function removeRubric(evalId){
    3) Adjuntar el archivo de la rúbrica (Word, PDF o foto) a la evaluación: se guarda en el dispositivo
       y, si Drive está conectado, en la carpeta privada de la app en Drive para verlo desde otros equipos.
       Si es Word, se ofrece leer su tabla para armar la rúbrica sola. */
-let rubricWizard = null; // { evalId, idx }
+let rubricWizard = null; // { evalId, idx (estudiante), it (indicador) }
 function rwAuto(){ try{ return localStorage.getItem('rw_auto') !== '0'; }catch(e){ return true; } }
 function rwSetAuto(on){ try{ localStorage.setItem('rw_auto', on ? '1' : '0'); }catch(e){} }
+function rwTeamMode(){ try{ return localStorage.getItem('rw_team') === '1'; }catch(e){ return false; } }
+function rwSetTeamMode(on){ try{ localStorage.setItem('rw_team', on ? '1' : '0'); }catch(e){} renderRubricWizard(); }
 function rwEval(){ const g = getActiveGroup(); return g && rubricWizard ? g.evaluations.find(e=> e.id === rubricWizard.evalId) : null; }
 function rwTeamOf(group, ev, sid){ const set = findTeamSet(group, ev.teamSetId); return set ? (set.teams || []).find(t=> (t.members || []).includes(sid)) || null : null; }
+function rwLevelOf(ev, sid, itemId){ const v = ev.rubricLevels && ev.rubricLevels[sid] ? ev.rubricLevels[sid][itemId] : undefined; return v === undefined || v === null ? null : v; }
 function openRubricWizard(evalId, sid){
   const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
   if(!ev || !hasRubric(ev)) return;
   if(!group.students.length){ showToast('Este curso no tiene estudiantes'); return; }
   let idx = sid ? group.students.findIndex(s=> s.id === sid) : group.students.findIndex(s=> rubricMissing(ev, s.id) > 0);
   if(idx < 0) idx = 0;
-  rubricWizard = { evalId, idx };
+  rubricWizard = { evalId, idx, it: 0 };
+  rwFirstPending();
   renderRubricWizard();
+}
+// Se ubica en el primer indicador sin marcar del estudiante actual
+function rwFirstPending(){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const s = group.students[rubricWizard.idx];
+  const k = ev.rubric.items.findIndex(it=> rwLevelOf(ev, s.id, it.id) === null);
+  rubricWizard.it = k < 0 ? 0 : k;
 }
 function closeRubricWizard(){
   const ov = document.getElementById('rubricWizardOverlay'); if(ov) ov.remove();
@@ -10905,18 +10950,28 @@ function closeRubricWizard(){
   rubricWizard = null;
   if(group && ev && calActiveEvalId === ev.id) renderEvalScores(group, ev);
 }
+function rwSetTeamSet(setId){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  ev.teamSetId = setId || null;
+  if(setId) rwSetTeamMode(true);
+  saveState(); renderRubricWizard();
+}
 function renderRubricWizard(){
   const group = getActiveGroup(); const ev = rwEval();
   if(!group || !ev || !hasRubric(ev)){ closeRubricWizard(); return; }
-  const studs = group.students;
+  const studs = group.students, items = ev.rubric.items;
   const i = Math.min(Math.max(rubricWizard.idx, 0), studs.length - 1); rubricWizard.idx = i;
-  const s = studs[i];
-  const lv = (ev.rubricLevels && ev.rubricLevels[s.id]) || {};
+  const k = Math.min(Math.max(rubricWizard.it, 0), items.length - 1); rubricWizard.it = k;
+  const s = studs[i], it = items[k];
   const score = ev.scores ? ev.scores[s.id] : null;
   const nota = computeStudentEvalGrade(ev, s.id);
   const missing = rubricMissing(ev, s.id);
   const done = studs.filter(x=> rubricMissing(ev, x.id) === 0).length;
   const team = rwTeamOf(group, ev, s.id);
+  const teamOn = !!team && (rwTeamMode() || (it.grupal && !evalGrpUnlocked.has(ev.id + '|' + s.id + '|' + it.id)));
+  const mates = team ? team.members.map(id=> studs.find(x=> x.id === id)).filter(x=> x && x.id !== s.id) : [];
+  const cur = rwLevelOf(ev, s.id, it.id);
+  const sets = teamSetsOf(group);
   let ov = document.getElementById('rubricWizardOverlay');
   if(!ov){ ov = document.createElement('div'); ov.className = 'modal-overlay rw-overlay'; ov.id = 'rubricWizardOverlay'; document.body.appendChild(ov); }
   ov.innerHTML = `
@@ -10925,40 +10980,52 @@ function renderRubricWizard(){
         <span class="muted" style="font-size:0.85rem;">${escapeHtml(ev.name)} · ${done}/${studs.length} completos</span>
         <button class="modal-close" onclick="closeRubricWizard()" aria-label="Cerrar">✕</button>
       </div>
-      <select class="rw-pick" onchange="rubricWizard.idx=Number(this.value); renderRubricWizard()" aria-label="Elegir estudiante">
-        ${studs.map((x, k)=> `<option value="${k}" ${k === i ? 'selected' : ''}>${rubricMissing(ev, x.id) === 0 ? '✓ ' : ''}${escapeHtml(x.name)}</option>`).join('')}
+      <select class="rw-pick" onchange="rubricWizard.idx=Number(this.value); rwFirstPending(); renderRubricWizard()" aria-label="Elegir estudiante">
+        ${studs.map((x, n)=> `<option value="${n}" ${n === i ? 'selected' : ''}>${rubricMissing(ev, x.id) === 0 ? '✓ ' : ''}${escapeHtml(x.name)}</option>`).join('')}
       </select>
       <div class="rw-name">${escapeHtml(s.name)}</div>
       <div class="rw-score">Puntaje <strong>${score !== null && score !== undefined ? fmtNum(score) : '-'}</strong> de ${fmtNum(ev.totalScore)} · Nota <strong>${nota !== null ? nota.toFixed(1) : '-'}</strong>${missing ? ` · <span style="color:var(--danger);">faltan ${missing}</span>` : ' · ✓'}</div>
-      <div class="rw-items">
-        ${ev.rubric.items.map((it, k)=>{
-          const cur = lv[it.id];
-          const grp = it.grupal && team && !evalGrpUnlocked.has(ev.id + '|' + s.id + '|' + it.id);
-          return `<div class="rw-item">
-            <div class="rw-text"><strong>I${k+1}</strong> ${it.grupal ? '👥 ' : ''}${escapeHtml(it.text)} <span class="muted">· ${fmtNum(Number(it.max) || 3)} pts${grp ? ' · se marca para todo ' + escapeHtml(team.name) : ''}</span></div>
-            <div class="rw-levels">${RUBRIC_LEVELS.map(L=> `<button type="button" class="rw-lv rl-${L.v} ${cur === L.v ? 'on' : ''}" onclick="rwSet('${it.id}', ${L.v})" title="${L.name}" aria-pressed="${cur === L.v}"><span>${L.short}</span><small>${fmtNum(rubricItemPoints(it, L.v))}</small></button>`).join('')}</div>
-          </div>`;
-        }).join('')}
+      <div class="rw-team">
+        ${team
+          ? `<label class="rw-auto"><input type="checkbox" style="width:auto;" ${rwTeamMode() ? 'checked' : ''} onchange="rwSetTeamMode(this.checked)"> 👥 Mismo puntaje para todo su grupo</label>
+             <div class="muted" style="font-size:0.8rem; margin-top:2px;">${escapeHtml(team.name)}${mates.length ? ': ' + mates.map(m=> escapeHtml(m.name)).join(', ') : ' (sin más integrantes)'}</div>`
+          : sets.length
+          ? `<label for="rwTeamSet" style="margin:0; font-size:0.85rem;">👥 ¿Trabajaron en grupos? Elige los grupos para poner el mismo puntaje a todo el grupo</label>${teamSetSelectHtml(group, ev.teamSetId, 'rwSetTeamSet(this.value)', 'rwTeamSet')}`
+          : `<span class="muted" style="font-size:0.8rem;">👥 Para poner el mismo puntaje a un grupo, crea los grupos en Cursos → Grupos de trabajo.</span>`}
+      </div>
+      <div class="rw-chips" role="tablist" aria-label="Indicadores">
+        ${items.map((x, n)=>{ const v = rwLevelOf(ev, s.id, x.id); return `<button type="button" class="rw-chip ${n === k ? 'cur' : ''} ${v !== null ? 'rl-' + v + ' set' : ''}" onclick="rubricWizard.it=${n}; renderRubricWizard()" title="${escapeHtml(x.text)}">${n + 1}</button>`; }).join('')}
+      </div>
+      <div class="rw-item">
+        <div class="rw-text"><span class="muted">Indicador ${k + 1} de ${items.length} · ${fmtNum(Number(it.max) || 3)} pts${it.grupal ? ' · 👥 grupal' : ''}</span><br><strong>${escapeHtml(it.text)}</strong>${teamOn && mates.length ? `<br><span class="muted" style="font-size:0.8rem;">Se marca también para ${mates.map(m=> escapeHtml(m.name)).join(', ')}</span>` : ''}</div>
+        <div class="rw-opts">
+          ${rubricLevelsFor(it).map(L=>{ const d = rubricDescOf(it, L.v); return `<button type="button" class="rw-opt rl-${L.v} ${cur === L.v ? 'on' : ''}" onclick="rwSet('${it.id}', ${L.v})" aria-pressed="${cur === L.v}">
+            <span class="rw-opt-head"><span class="rw-opt-lv">${L.short}</span> ${L.name} <span class="rw-opt-pts">${fmtNum(rubricItemPoints(it, L.v))} ${rubricItemPoints(it, L.v) === 1 ? 'pt' : 'pts'}</span></span>
+            ${d ? `<span class="rw-opt-desc">${escapeHtml(d)}</span>` : ''}
+          </button>`; }).join('')}
+        </div>
       </div>
       <div class="rw-quick">
         <button type="button" class="btn btn-outline btn-sm" onclick="rwFill(3)" ${missing ? '' : 'disabled'}>Lo que falta → L</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="rwCopyAll()">Copiar a todo el curso</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="rwClear()">Borrar</button>
-        <label class="rw-auto"><input type="checkbox" style="width:auto;" ${rwAuto() ? 'checked' : ''} onchange="rwSetAuto(this.checked)"> Pasar solo al siguiente</label>
+        <label class="rw-auto"><input type="checkbox" style="width:auto;" ${rwAuto() ? 'checked' : ''} onchange="rwSetAuto(this.checked)"> Avanzar solo</label>
       </div>
       <div class="rw-nav">
-        <button type="button" class="btn btn-outline" onclick="rwGo(-1)" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
-        <button type="button" class="btn btn-accent" onclick="rwGo(1)">${i === studs.length - 1 ? 'Terminar ✓' : 'Siguiente ▶'}</button>
+        <button type="button" class="btn btn-outline" onclick="rwStep(-1)" ${i === 0 && k === 0 ? 'disabled' : ''}>◀ Anterior</button>
+        <button type="button" class="btn btn-accent" onclick="rwStep(1)">${k < items.length - 1 ? 'Siguiente indicador ▶' : i < studs.length - 1 ? 'Siguiente estudiante ▶' : 'Terminar ✓'}</button>
       </div>
-      <p class="muted" style="font-size:0.76rem; margin:8px 0 0;">Toca de nuevo un nivel marcado para quitarlo. Se guarda solo.</p>
     </div>`;
+  const chip = ov.querySelector('.rw-chip.cur'); if(chip && chip.scrollIntoView) chip.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
-// Marca un nivel (y lo aplica a todo el grupo si el indicador es grupal y hay grupos elegidos)
+// Marca un nivel; con "mismo puntaje para todo su grupo" (o indicador grupal) se aplica a los integrantes
 function rwApply(group, ev, sid, itemId, val){
   if(!ev.rubricLevels) ev.rubricLevels = {};
   const it = ev.rubric.items.find(x=> x.id === itemId);
-  const team = it && it.grupal ? rwTeamOf(group, ev, sid) : null;
-  const targets = team && !evalGrpUnlocked.has(ev.id + '|' + sid + '|' + itemId)
-    ? team.members.filter(m=> group.students.some(s=> s.id === m) && (m === sid || !evalGrpUnlocked.has(ev.id + '|' + m + '|' + itemId)))
+  const team = rwTeamOf(group, ev, sid);
+  const shared = team && (rwTeamMode() || (it && it.grupal && !evalGrpUnlocked.has(ev.id + '|' + sid + '|' + itemId)));
+  const targets = shared
+    ? team.members.filter(m=> group.students.some(s=> s.id === m) && (m === sid || rwTeamMode() || !evalGrpUnlocked.has(ev.id + '|' + m + '|' + itemId)))
     : [sid];
   targets.forEach(m=>{
     if(!ev.rubricLevels[m]) ev.rubricLevels[m] = {};
@@ -10966,32 +11033,76 @@ function rwApply(group, ev, sid, itemId, val){
     recomputeRubricScore(ev, m);
   });
 }
-function rwAfterChange(wasMissing){
-  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
-  saveState();
-  renderRubricWizard();
-  const s = group.students[rubricWizard.idx];
-  if(wasMissing > 0 && rubricMissing(ev, s.id) === 0 && rwAuto()){
-    const at = rubricWizard.idx;
-    setTimeout(()=>{ if(rubricWizard && rubricWizard.idx === at) rwGo(1); }, 450);
-  }
-}
 function rwSet(itemId, v){
   const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
   const s = group.students[rubricWizard.idx];
-  const before = rubricMissing(ev, s.id);
-  const cur = ev.rubricLevels && ev.rubricLevels[s.id] ? ev.rubricLevels[s.id][itemId] : undefined;
-  rwApply(group, ev, s.id, itemId, cur === v ? null : v);
+  const cur = rwLevelOf(ev, s.id, itemId);
+  const clearing = cur === v;
+  rwApply(group, ev, s.id, itemId, clearing ? null : v);
   if(navigator.vibrate) try{ navigator.vibrate(15); }catch(e){}
-  rwAfterChange(before);
+  saveState();
+  renderRubricWizard();
+  if(clearing || !rwAuto()) return;
+  const at = rubricWizard.idx + ':' + rubricWizard.it;
+  setTimeout(()=>{
+    if(!rubricWizard || rubricWizard.idx + ':' + rubricWizard.it !== at) return;
+    const items = ev.rubric.items;
+    // siguiente indicador sin marcar (hacia adelante y luego desde el inicio); si no queda ninguno, siguiente estudiante
+    const order = items.map((_, n)=> (rubricWizard.it + 1 + n) % items.length);
+    const next = order.find(n=> rwLevelOf(ev, s.id, items[n].id) === null);
+    if(next !== undefined){ rubricWizard.it = next; renderRubricWizard(); }
+    else rwNextStudent();
+  }, 280);
+}
+function rwNextStudent(){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const team = rwTeamMode() ? rwTeamOf(group, ev, group.students[rubricWizard.idx].id) : null;
+  let n = rubricWizard.idx + 1;
+  // con el modo grupo, se salta a quienes ya quedaron completos con su grupo
+  while(n < group.students.length && rubricMissing(ev, group.students[n].id) === 0 && (team ? team.members.includes(group.students[n].id) : false)) n++;
+  if(n >= group.students.length){
+    const pend = group.students.filter(s=> rubricMissing(ev, s.id) > 0).length;
+    closeRubricWizard();
+    showToast(pend ? `Listo. Quedan ${pend} estudiante(s) con indicadores sin marcar.` : 'Listo: todos los estudiantes corregidos.');
+    return;
+  }
+  rubricWizard.idx = n; rwFirstPending(); renderRubricWizard();
+  const box = document.querySelector('#rubricWizardOverlay .rw-box'); if(box) box.scrollTop = 0;
+}
+function rwStep(d){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const n = rubricWizard.it + d;
+  if(n >= ev.rubric.items.length){ rwNextStudent(); return; }
+  if(n < 0){ if(rubricWizard.idx > 0){ rubricWizard.idx--; rubricWizard.it = ev.rubric.items.length - 1; } }
+  else rubricWizard.it = n;
+  renderRubricWizard();
 }
 function rwFill(v){
   const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
   const s = group.students[rubricWizard.idx];
-  const before = rubricMissing(ev, s.id);
-  const lv = (ev.rubricLevels && ev.rubricLevels[s.id]) || {};
-  ev.rubric.items.forEach(it=>{ if(lv[it.id] === undefined || lv[it.id] === null) rwApply(group, ev, s.id, it.id, v); });
-  rwAfterChange(before);
+  ev.rubric.items.forEach(it=>{ if(rwLevelOf(ev, s.id, it.id) === null) rwApply(group, ev, s.id, it.id, rubricLevelsFor(it)[0].v); });
+  saveState();
+  if(rwAuto()) rwNextStudent(); else renderRubricWizard();
+}
+// Copia los niveles del estudiante actual a todo el curso (solo a quienes aún no tienen nada marcado, o a todos)
+function rwCopyAll(){
+  const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
+  const s = group.students[rubricWizard.idx];
+  const src = (ev.rubricLevels && ev.rubricLevels[s.id]) || {};
+  if(!Object.keys(src).length){ showToast('Primero marca los niveles de ' + s.name); return; }
+  const others = group.students.filter(x=> x.id !== s.id);
+  const empty = others.filter(x=> !ev.rubricLevels || !ev.rubricLevels[x.id] || !Object.keys(ev.rubricLevels[x.id]).length);
+  let targets = empty;
+  if(empty.length < others.length){
+    if(!confirm(`¿Copiar los niveles de ${s.name} a los ${empty.length} estudiante(s) que aún no tienen nada marcado?\n\n(Aceptar = solo a ellos · Cancelar = elegir otra opción)`)){
+      if(!confirm(`¿Reemplazar los niveles de TODO el curso (${others.length} estudiantes) por los de ${s.name}?`)) return;
+      targets = others;
+    }
+  } else if(!confirm(`¿Copiar los niveles de ${s.name} a todo el curso (${others.length} estudiantes)? Después puedes cambiar a quien sea distinto.`)) return;
+  if(!ev.rubricLevels) ev.rubricLevels = {};
+  targets.forEach(x=>{ ev.rubricLevels[x.id] = { ...src }; recomputeRubricScore(ev, x.id); });
+  saveState(); renderRubricWizard();
+  showToast(`Niveles copiados a ${targets.length} estudiante(s)`);
 }
 function rwClear(){
   const group = getActiveGroup(); const ev = rwEval(); if(!ev) return;
@@ -10999,22 +11110,10 @@ function rwClear(){
   if(!confirm('¿Borrar los niveles marcados de ' + s.name + '?')) return;
   if(ev.rubricLevels) delete ev.rubricLevels[s.id];
   recomputeRubricScore(ev, s.id);
+  rubricWizard.it = 0;
   saveState(); renderRubricWizard();
 }
-function rwGo(d){
-  const group = getActiveGroup(); if(!rubricWizard) return;
-  const n = rubricWizard.idx + d;
-  if(n >= group.students.length){
-    const ev = rwEval();
-    const pend = ev ? group.students.filter(s=> rubricMissing(ev, s.id) > 0).length : 0;
-    closeRubricWizard();
-    showToast(pend ? `Listo. Quedan ${pend} estudiante(s) con indicadores sin marcar.` : 'Listo: todos los estudiantes corregidos.');
-    return;
-  }
-  rubricWizard.idx = Math.max(0, n);
-  renderRubricWizard();
-  const box = document.querySelector('#rubricWizardOverlay .rw-box'); if(box) box.scrollTop = 0;
-}
+function rwGo(d){ if(d > 0) rwNextStudent(); else rwStep(-1); }
 
 /* ---- Copiar la rúbrica de otra evaluación (de cualquier curso) ---- */
 function rubricSourcesFor(evalId){
@@ -11029,6 +11128,7 @@ function copyRubricInto(srcKey){
   const ta = document.getElementById('rubricLines');
   if(!e || !ta) return;
   if(ta.value.trim() && !confirm('¿Reemplazar los indicadores escritos por los de "' + e.name + '"?')) return;
+  e.rubric.items.forEach(it=>{ if(it.desc || it.lvPts) rubricImportMeta[it.text.replace(/\|/g, '/')] = { desc: it.desc, lvPts: it.lvPts }; });
   ta.value = e.rubric.items.map(it=> it.text.replace(/\|/g, '/') + ((Number(it.max) || 3) !== 3 ? ' | ' + it.max : '') + (it.grupal ? ' | grupal' : '')).join('\n');
   ta.dispatchEvent(new Event('input'));
   showToast('Rúbrica copiada: revísala y presiona "Guardar rúbrica"');
@@ -11213,7 +11313,22 @@ function rubricRowsToItems(rows){
   // Títulos de sección ("I. Actividad 1: …"): si hay más de uno, se antepone el número a cada indicador
   const sections = rows.filter(r=> isRoman(r[0] || '')).map(r=> (r[0].match(/^([IVX]+)/) || [])[1]);
   const useSections = new Set(sections).size > 1;
-  let section = '', sectionPts = null, ptsCol = -1;
+  let section = '', sectionPts = null, ptsCol = -1, levelCols = null;
+  // Nivel (3 = Logrado … 0 = No logrado) que representa el encabezado de una columna
+  const levelOf = t=>{
+    t = String(t || '').trim();
+    let m = t.match(/^(?:nivel\s*)?([0-3])\b/i); if(m) return Number(m[1]);
+    if(/^no\s+logrado/i.test(t)) return 0;
+    if(/^medianamente/i.test(t)) return 2;
+    if(/^por\s+lograr/i.test(t)) return 1;
+    if(/^logrado/i.test(t)) return 3;
+    if(/destacado|excelente|muy bueno|avanzado/i.test(t)) return 3;
+    if(/inicial|insuficiente|deficiente|no cumple|no observado/i.test(t)) return 0;
+    if(/adecuado|satisfactorio|suficiente|bueno|cumple/i.test(t)) return 2;
+    if(/b[aá]sico|elemental|regular|en desarrollo|parcial/i.test(t)) return 1;
+    return null;
+  };
+  const readLevels = r=>{ const map = r.map((c, k)=> k === 0 ? null : levelOf(c)); return map.filter(v=> v !== null).length >= 2 ? map : null; };
   const out = [];
   rows.forEach(r=>{
     const first = r[0] || '';
@@ -11224,12 +11339,12 @@ function rubricRowsToItems(rows){
       return;
     }
     const pIdx = r.findIndex(c=> ptsHeader.test(c));
-    if(pIdx >= 0){ ptsCol = pIdx; return; }                      // encabezado de una tabla con columna de puntaje
+    if(pIdx >= 0){ ptsCol = pIdx; levelCols = readLevels(r); return; }                      // encabezado de una tabla con columna de puntaje
     let ci = 0;
     if(/^\d+[.)]?$/.test(first) && r[1]) ci = 1;                    // primera columna = numeración
     let text = r[ci];
     if(!text) return;
-    if(headerRow.test(text)){ ptsCol = -1; return; }                 // encabezado de una tabla nueva
+    if(headerRow.test(text)){ ptsCol = -1; levelCols = readLevels(r); return; }   // encabezado de una tabla nueva
     const rest = r.filter((c, k)=> k !== ci && k !== ptsCol);
     if(rest.every(c=> !c)) return;                                   // fila de título o texto suelto
     let pts = null;
@@ -11260,7 +11375,28 @@ function rubricRowsToItems(rows){
     text = text.replace(/\s*\((grupal|g)\)\s*$/i, '');
     if(!text) return;
     text = text.replace(/\.$/, '');
-    out.push({ text: (useSections && section ? section + ' · ' : '') + text, pts: pts && pts > 0 ? pts : null, grupal, section, sectionPts });
+    // Descriptores de cada nivel (según el encabezado de la tabla; si no hay, de izquierda a derecha: L, ML, PL, NL)
+    const dcols = r.map((c, k)=> k).filter(k=> k !== ci && k !== ptsCol && (levelCols ? levelCols[k] !== null && levelCols[k] !== undefined : true));
+    let desc = null, lvPts = null;
+    const lvAt = (k, n)=> levelCols ? levelCols[k] : (dcols.length === 4 ? 3 - n : null);
+    dcols.forEach((k, n)=>{
+      const v = lvAt(k, n); if(v === null || v === undefined) return;
+      const d = clean(String(r[k] || '').replace(/^\(?\d+(?:[.,]\d+)?\s*(?:pts?|puntos?|ptos?)\.?\)?\s*/i, ''));
+      if(!desc) desc = {};
+      desc[v] = d;
+    });
+    if(desc){
+      const na = Object.keys(desc).filter(v=> /^no aplica\.?$/i.test(desc[v])).map(Number);
+      na.forEach(v=> delete desc[v]);
+      const avail = Object.keys(desc).map(Number);
+      if(na.length && avail.length){
+        const top = Math.max(...avail);
+        if(pts === null || pts === undefined) pts = top;
+        lvPts = {}; avail.forEach(v=> lvPts[v] = Math.round(pts * v / top * 100) / 100);
+      }
+      if(!Object.values(desc).some(Boolean)) desc = null;
+    }
+    out.push({ text: (useSections && section ? section + ' · ' : '') + text, pts: pts && pts > 0 ? pts : null, grupal, section, sectionPts, desc, lvPts });
   });
   // Sección con puntaje total y ningún indicador con puntaje propio: se reparte en partes iguales si da exacto
   const bySec = {};
@@ -11270,7 +11406,7 @@ function rubricRowsToItems(rows){
     const each = list[0].sectionPts / list.length;
     if(Number.isInteger(each * 2)) list.forEach(it=> it.pts = each);
   });
-  return out.map(({ text, pts, grupal })=> ({ text, pts, grupal }));
+  return out.map(({ text, pts, grupal, desc, lvPts })=> ({ text, pts, grupal, ...(desc ? { desc } : {}), ...(lvPts ? { lvPts } : {}) }));
 }
 async function docxToTableRows(file){
   if(typeof JSZip === 'undefined') throw new Error('Se necesita conexión a internet para leer archivos de Word.');
@@ -11513,7 +11649,7 @@ function renderTableImportPreview(source){
 }
 function applyTableImport(){
   const ctx = tableImportCtx; if(!ctx) return;
-  const items = ctx.items.filter(i=> i.on && String(i.text).trim()).map(i=> ({ text: String(i.text).trim(), pts: Number(i.pts) || ctx.defaultPts || 3, grupal: !!i.grupal }));
+  const items = ctx.items.filter(i=> i.on && String(i.text).trim()).map(i=> ({ text: String(i.text).trim(), pts: Number(i.pts) || ctx.defaultPts || 3, grupal: !!i.grupal, desc: i.desc || null, lvPts: i.lvPts || null }));
   if(!items.length) return;
   if(ctx.onApply(items) === false) return;
   const ov = document.getElementById('tableImportOverlay'); if(ov) ov.remove();
@@ -11526,6 +11662,7 @@ function importRubricForEval(){
     onApply: items=>{
       const ta = document.getElementById('rubricLines'); if(!ta) return;
       const append = document.getElementById('tableImportAppend') && document.getElementById('tableImportAppend').checked;
+      items.forEach(i=>{ const t = i.text.replace(/\|/g, '/'); if(i.desc || i.lvPts) rubricImportMeta[t] = { desc: i.desc, lvPts: i.lvPts }; });
       const lines = items.map(i=> i.text.replace(/\|/g, '/') + (i.pts !== 3 ? ' | ' + String(i.pts) : '') + (i.grupal ? ' | grupal' : ''));
       ta.value = (append && ta.value.trim() ? ta.value.trim() + '\n' : '') + lines.join('\n');
       ta.dispatchEvent(new Event('input'));
@@ -11653,7 +11790,7 @@ function evalTeamRowHtml(group, ev, block){
       const cls = !has ? '' : (cur === 3 ? 'rl-3' : cur === 2 ? 'rl-2' : cur === 1 ? 'rl-1' : 'rl-0');
       return `<td style="padding:4px;"><select class="rubric-sel ${cls}" title="Se aplica a todo el grupo" onchange="setRubricLevelTeam('${ev.id}','${ev.teamSetId}','${t.id}','${it.id}', this.value)">
         <option value="" ${!has ? 'selected' : ''}>—</option>
-        ${RUBRIC_LEVELS.map(L=> `<option value="${L.v}" ${has && cur === L.v ? 'selected' : ''}>${L.short} · ${fmtNum(rubricItemPoints(it, L.v))}</option>`).join('')}
+        ${rubricLevelsFor(it).map(L=> `<option value="${L.v}" ${has && cur === L.v ? 'selected' : ''}>${L.short} · ${fmtNum(rubricItemPoints(it, L.v))}</option>`).join('')}
       </select></td>`;
     }).join('');
     const hasGroupItems = ev.rubric.items.some(it=> it.grupal);
