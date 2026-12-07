@@ -11203,22 +11203,43 @@ function removeRubricFile(evalId){
    - el puntaje es una columna "Puntaje/Puntos" si existe; si no, el mayor número que aparezca como
      "3 pts", "3 puntos", "(3)" o solo en una celda dentro de los descriptores de la fila. */
 function rubricRowsToItems(rows){
-  const clean = t=> String(t || '').replace(/\s+/g, ' ').trim();
+  const clean = t=> String(t || '').replace(/[​ ]/g, ' ').replace(/\s+/g, ' ').trim();
   rows = rows.map(r=> r.map(clean)).filter(r=> r.some(c=> c));
-  const header = rows.find(r=> r.some(c=> /^(puntaje|puntos|pts\.?|ptje\.?)( m[aá]ximo)?$/i.test(c)));
-  const ptsCol = header ? header.findIndex(c=> /^(puntaje|puntos|pts\.?|ptje\.?)( m[aá]ximo)?$/i.test(c)) : -1;
+  const ptsHeader = /^(puntaje|puntos|pts\.?|ptje\.?)( m[aá]ximo)?$/i;
+  const headerRow = /^(indicador(es)?|criterio(s)?|aspecto(s)?( a evaluar)?|dimensi[oó]n|descriptor(es)?|nivel(es)?( de logro)?|secci[oó]n|total|puntaje total)\b/i;
+  const roman = /^(X{0,3})(IX|IV|V?I{0,3})[.)]\s+\S/;
+  const isRoman = t=> roman.test(t) && /^[IVX]+[.)]/.test(t);
   const numOf = t=> Number(String(t).replace(',', '.'));
+  // Títulos de sección ("I. Actividad 1: …"): si hay más de uno, se antepone el número a cada indicador
+  const sections = rows.filter(r=> isRoman(r[0] || '')).map(r=> (r[0].match(/^([IVX]+)/) || [])[1]);
+  const useSections = new Set(sections).size > 1;
+  let section = '', sectionPts = null, ptsCol = -1;
   const out = [];
   rows.forEach(r=>{
-    if(r === header) return;
+    const first = r[0] || '';
+    if(isRoman(first)){
+      section = first.match(/^([IVX]+)/)[1];
+      const m = first.match(/\(\s*(\d+(?:[.,]\d+)?)\s*(?:pts?|puntos?)/i);   // "(15 puntos, 1 clase)"
+      sectionPts = m ? numOf(m[1]) : null;
+      return;
+    }
+    const pIdx = r.findIndex(c=> ptsHeader.test(c));
+    if(pIdx >= 0){ ptsCol = pIdx; return; }                      // encabezado de una tabla con columna de puntaje
     let ci = 0;
-    if(/^\d+[.)]?$/.test(r[0] || '') && r[1]) ci = 1;              // primera columna = numeración
+    if(/^\d+[.)]?$/.test(first) && r[1]) ci = 1;                    // primera columna = numeración
     let text = r[ci];
     if(!text) return;
-    if(/^(indicador(es)?|criterio(s)?|aspecto(s)?( a evaluar)?|dimensi[oó]n|descriptor(es)?|nivel(es)?( de logro)?|total|puntaje total)\b/i.test(text)) return;
-    if(r.slice(ci + 1).every(c=> !c) && r.length > 2) return;      // fila de título que abarca la tabla
+    if(headerRow.test(text)){ ptsCol = -1; return; }                 // encabezado de una tabla nueva
+    const rest = r.filter((c, k)=> k !== ci && k !== ptsCol);
+    if(rest.every(c=> !c)) return;                                   // fila de título o texto suelto
     let pts = null;
-    if(ptsCol >= 0 && r[ptsCol]){ const m = r[ptsCol].match(/\d+(?:[.,]\d+)?/); if(m) pts = numOf(m[0]); }
+    // 1) puntaje escrito en el indicador: "3 puntos.", "(6 pts)", "(máx. 9 pts)"
+    const mIn = text.match(/[\s(\[]*(?:m[aá]x(?:imo)?\.?\s*)?(\d+(?:[.,]\d+)?)\s*(?:pts?|puntos?|ptos?)\.?\s*[)\]]?\.?\s*$/i)
+             || text.match(/\s*[(\[]\s*(?:m[aá]x(?:imo)?\.?\s*)?(\d+(?:[.,]\d+)?)\s*(?:pts?\.?|puntos?|ptos?\.?)\s*[)\]]/i);
+    if(mIn){ pts = numOf(mIn[1]); text = clean(text.replace(mIn[0], ' ')).replace(/[.,;:]$/, ''); }
+    // 2) columna "Puntaje" de la tabla
+    if(pts === null && ptsCol >= 0 && r[ptsCol]){ const m = r[ptsCol].match(/\d+(?:[.,]\d+)?/); if(m) pts = numOf(m[0]); }
+    // 3) mayor puntaje escrito en los descriptores ("3 pts", "9 puntos.", "(3)")
     if(pts === null){
       const nums = [];
       r.forEach((c, k)=>{
@@ -11229,14 +11250,27 @@ function rubricRowsToItems(rows){
       });
       if(nums.length) pts = Math.max(...nums);
     }
-    let ptsIn = null;   // puntaje escrito en el mismo indicador, como "Resuelve la ecuación (6 pts)"
-    const mIn = text.match(/\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:pts?\.?|puntos?|ptos?\.?)\s*[\)\]]/i);
-    if(mIn){ ptsIn = numOf(mIn[1]); text = text.replace(mIn[0], ' ').replace(/\s+/g, ' ').trim(); }
-    if(ptsIn) pts = ptsIn;
+    // 4) niveles "No aplica": un criterio de 4 niveles (0 a 3) con el nivel 3 sin aplicar vale 2
+    if(pts === null){
+      const desc = r.filter((c, k)=> k !== ci && k !== ptsCol && c);
+      const na = desc.filter(c=> /^no aplica\.?$/i.test(c)).length;
+      if(na && desc.length > na) pts = desc.length - 1 - na;
+    }
     const grupal = r.some((c, k)=> k !== ci && /^(grupal|g)$/i.test(c)) || /\((grupal|g)\)\s*$/i.test(text);
-    out.push({ text: text.replace(/\s*\((grupal|g)\)\s*$/i, ''), pts: pts && pts > 0 ? pts : null, grupal });
+    text = text.replace(/\s*\((grupal|g)\)\s*$/i, '');
+    if(!text) return;
+    text = text.replace(/\.$/, '');
+    out.push({ text: (useSections && section ? section + ' · ' : '') + text, pts: pts && pts > 0 ? pts : null, grupal, section, sectionPts });
   });
-  return out;
+  // Sección con puntaje total y ningún indicador con puntaje propio: se reparte en partes iguales si da exacto
+  const bySec = {};
+  out.forEach(it=>{ if(it.section && it.sectionPts) (bySec[it.section] = bySec[it.section] || []).push(it); });
+  Object.values(bySec).forEach(list=>{
+    if(list.some(it=> it.pts !== null)) return;
+    const each = list[0].sectionPts / list.length;
+    if(Number.isInteger(each * 2)) list.forEach(it=> it.pts = each);
+  });
+  return out.map(({ text, pts, grupal })=> ({ text, pts, grupal }));
 }
 async function docxToTableRows(file){
   if(typeof JSZip === 'undefined') throw new Error('Se necesita conexión a internet para leer archivos de Word.');
@@ -11275,56 +11309,76 @@ function isPdfFile(file){ return !!file && (/\.pdf$/i.test(file.name || '') || f
 async function pdfToTableRows(file){
   const pdfjs = await loadPdfJs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  // 1) segmentos de texto por línea (un corte horizontal grande separa celdas)
-  const segs = [];
-  const rules = [];   // líneas horizontales de la tabla (bordes de las filas)
+  const items = [];             // textos con posición (arriba hacia abajo, páginas una tras otra)
+  const H = [], V = [];         // bordes horizontales y verticales de las tablas
   let offset = 0;
   for(let p = 1; p <= pdf.numPages; p++){
     const page = await pdf.getPage(p);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
-    try{ pdfHorizontalRules(pdfjs, await page.getOperatorList(), vp.width).forEach(y=> rules.push(offset + vp.height - y)); }catch(e){}
-    const items = tc.items.filter(it=> it.str && it.str.trim()).map(it=>{
+    tc.items.filter(it=> it.str && it.str.trim()).forEach(it=>{
       const h = Math.abs(it.height) || Math.abs(it.transform[3]) || 10;
-      return { x0: it.transform[4], x1: it.transform[4] + (it.width || 0), top: offset + vp.height - it.transform[5] - h, h, str: it.str };
-    }).sort((a, b)=> a.top - b.top || a.x0 - b.x0);
-    const lines = [];
-    items.forEach(it=>{
-      const ln = lines.find(l=> Math.abs(l.top - it.top) < Math.max(2.5, it.h * 0.35));
-      if(ln) ln.items.push(it); else lines.push({ top: it.top, items: [it] });
+      items.push({ x0: it.transform[4], x1: it.transform[4] + (it.width || 0), top: offset + vp.height - it.transform[5] - h, h, str: it.str });
     });
-    lines.forEach(l=>{
-      l.items.sort((a, b)=> a.x0 - b.x0);
-      let cur = null;
-      l.items.forEach(it=>{
-        if(cur && it.x0 - cur.x1 < Math.max(8, it.h * 0.9)){ cur.text += (it.x0 - cur.x1 > 1 && !/\s$/.test(cur.text) ? ' ' : '') + it.str; cur.x1 = Math.max(cur.x1, it.x1); cur.h = Math.max(cur.h, it.h); }
-        else { cur = { x0: it.x0, x1: it.x1, top: it.top, h: it.h, text: it.str }; segs.push(cur); }
-      });
-    });
+    try{
+      const r = pdfRules(pdfjs, await page.getOperatorList(), vp.width);
+      r.h.forEach(s=> H.push({ y: offset + vp.height - s.y, x0: s.x0, x1: s.x1 }));
+      r.v.forEach(s=> V.push({ x: s.x, y0: offset + vp.height - s.y1, y1: offset + vp.height - s.y0 }));
+    }catch(e){}
     offset += vp.height + 40;
   }
-  if(!segs.length) throw new Error('El PDF no tiene texto (parece escaneado o una foto). Copia los indicadores a mano o usa el Word.');
-  // 2) columnas: posiciones de inicio que se repiten
+  if(!items.length) throw new Error('El PDF no tiene texto (parece escaneado o una foto). Copia los indicadores a mano o usa el Word.');
+  const joinItems = list=>{      // une textos de una celda o línea en orden de lectura
+    list.sort((a, b)=> a.top - b.top || a.x0 - b.x0);
+    const lines = [];
+    list.forEach(it=>{ const ln = lines[lines.length - 1]; if(ln && Math.abs(ln.top - it.top) < Math.max(2.5, it.h * 0.35)) ln.items.push(it); else lines.push({ top: it.top, items: [it] }); });
+    return lines.map(l=>{ l.items.sort((a, b)=> a.x0 - b.x0); let s = '', last = null; l.items.forEach(it=>{ s += (last && it.x0 - last.x1 > 1 && !/\s$/.test(s) && !/^\s/.test(it.str) ? ' ' : '') + it.str; last = it; }); return s; })
+      .join(' ').replace(/[​ ]/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  // 1) Tabla dibujada con bordes: cada franja entre dos bordes horizontales cruzada por bordes verticales es una fila
+  const ys = [...new Set(H.map(s=> Math.round(s.y * 2) / 2))].sort((a, b)=> a - b).filter((y, i, arr)=> i === 0 || y - arr[i - 1] > 2);
+  const bands = [];
+  for(let i = 0; i + 1 < ys.length; i++){
+    const a = ys[i], b = ys[i + 1]; if(b - a < 5) continue;
+    const mid = (a + b) / 2;
+    const xs = [...new Set(V.filter(v=> v.y0 <= mid + 1 && v.y1 >= mid - 1).map(v=> Math.round(v.x)))].sort((p, q)=> p - q).filter((x, k, arr)=> k === 0 || x - arr[k - 1] > 3);
+    const left = V.filter(v=> Math.abs(v.x - xs[0]) < 3 && v.y0 <= mid + 1 && v.y1 >= mid - 1);
+    if(xs.length >= 3) bands.push({ a, b, xs, top: Math.min(...left.map(v=> v.y0)), bottom: Math.max(...left.map(v=> v.y1)), cells: xs.slice(0, -1).map(()=> []) });
+  }
+  if(bands.length){
+    const loose = [];
+    items.forEach(it=>{
+      const mid = it.top + it.h / 2;
+      const band = bands.find(bd=> mid > bd.a && mid < bd.b && mid > bd.top - 1 && mid < bd.bottom + 1 && it.x0 >= bd.xs[0] - 4 && it.x0 <= bd.xs[bd.xs.length - 1]);
+      if(!band){ loose.push(it); return; }
+      let k = 0; band.xs.forEach((x, i)=>{ if(it.x0 >= x - 2) k = i; });
+      band.cells[Math.min(k, band.cells.length - 1)].push(it);
+    });
+    const out = bands.map(bd=> ({ top: bd.a, cells: bd.cells.map(joinItems) }));
+    // textos fuera de las tablas (títulos de sección): una fila marcada como título
+    const lines = [];
+    loose.sort((a, b)=> a.top - b.top || a.x0 - b.x0).forEach(it=>{ const ln = lines[lines.length - 1]; if(ln && Math.abs(ln.top - it.top) < Math.max(2.5, it.h * 0.35)) ln.items.push(it); else lines.push({ top: it.top, items: [it] }); });
+    lines.forEach(l=> out.push({ top: l.top, cells: [joinItems(l.items), '', '', ''] }));
+    return out.sort((a, b)=> a.top - b.top).map(r=> r.cells);
+  }
+  // 2) Sin bordes: columnas por dónde empiezan los textos y filas por bloques que se superponen
+  const segs = [];
+  const byLine = [];
+  items.slice().sort((a, b)=> a.top - b.top || a.x0 - b.x0).forEach(it=>{ const ln = byLine[byLine.length - 1]; if(ln && Math.abs(ln.top - it.top) < Math.max(2.5, it.h * 0.35)) ln.items.push(it); else byLine.push({ top: it.top, items: [it] }); });
+  byLine.forEach(l=>{
+    l.items.sort((a, b)=> a.x0 - b.x0);
+    let cur = null;
+    l.items.forEach(it=>{
+      if(cur && it.x0 - cur.x1 < Math.max(8, it.h * 0.9)){ cur.text += (it.x0 - cur.x1 > 1 && !/\s$/.test(cur.text) ? ' ' : '') + it.str; cur.x1 = Math.max(cur.x1, it.x1); cur.h = Math.max(cur.h, it.h); }
+      else { cur = { x0: it.x0, x1: it.x1, top: it.top, h: it.h, text: it.str }; segs.push(cur); }
+    });
+  });
   const xs = segs.map(s=> s.x0).sort((a, b)=> a - b);
   const clusters = [];
-  xs.forEach(x=>{ const c = clusters[clusters.length - 1]; if(c && x - c.max < 12){ c.max = x; c.n++; c.sum += x; } else clusters.push({ min: x, max: x, n: 1, sum: x }); });
+  xs.forEach(x=>{ const c = clusters[clusters.length - 1]; if(c && x - c.max < 12){ c.max = x; c.n++; } else clusters.push({ min: x, max: x, n: 1 }); });
   let starts = clusters.filter(c=> c.n >= 2).map(c=> c.min);
   if(!starts.length) starts = [xs[0]];
   const colOf = s=>{ let k = 0; starts.forEach((x, i)=>{ if(s.x0 >= x - 6) k = i; }); return k; };
-  // 3a) Si el PDF dibuja los bordes de la tabla, cada franja entre dos bordes es una fila
-  rules.sort((a, b)=> a - b);
-  const ys = rules.filter((y, i)=> i === 0 || y - rules[i - 1] > 2);
-  if(ys.length >= 3){
-    const bands = new Map();
-    segs.slice().sort((a, b)=> a.top - b.top || a.x0 - b.x0).forEach(sg=>{
-      const mid = sg.top + sg.h / 2;
-      const band = ys.filter(y=> y < mid).length;
-      if(!bands.has(band)) bands.set(band, starts.map(()=> []));
-      bands.get(band)[colOf(sg)].push(sg.text);
-    });
-    return [...bands.keys()].sort((a, b)=> a - b).map(k=> bands.get(k).map(t=> t.join(' ').replace(/\s+/g, ' ').trim()));
-  }
-  // 3b) Sin bordes: bloques por columna (líneas seguidas de la misma celda)
   const blocks = [];
   starts.forEach((_, k)=>{
     let cur = null;
@@ -11333,7 +11387,6 @@ async function pdfToTableRows(file){
       else { cur = { col: k, top: s.top, bottom: s.top + s.h, text: s.text }; blocks.push(cur); }
     });
   });
-  // 4) filas: bloques que se superponen verticalmente
   blocks.sort((a, b)=> a.top - b.top);
   const rows = [];
   let row = null;
@@ -11343,36 +11396,43 @@ async function pdfToTableRows(file){
   });
   return rows.map(r=> starts.map((_, k)=> r.blocks.filter(b=> b.col === k).map(b=> b.text).join(' ').replace(/\s+/g, ' ').trim()));
 }
-// Bordes horizontales: trazos o rectángulos delgados y anchos (en coordenadas de la página)
-function pdfHorizontalRules(pdfjs, opList, pageWidth){
-  const O = pdfjs.OPS, out = [];
+// Bordes de tabla dibujados en la página: trazos o rectángulos delgados (coordenadas del PDF)
+function pdfRules(pdfjs, opList, pageWidth){
+  const O = pdfjs.OPS, h = [], v = [];
   const mul = (m, n)=> [m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1], m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3], m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5]];
   const ap = (m, x, y)=> [m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]];
   let ctm = [1, 0, 0, 1, 0, 0]; const stack = [];
-  const minW = Math.max(25, pageWidth * 0.05);
-  const addSeg = (a, b)=>{ if(Math.abs(a[1] - b[1]) < 1.5 && Math.abs(a[0] - b[0]) >= minW) out.push((a[1] + b[1]) / 2); };
+  const minW = Math.max(20, pageWidth * 0.03);
+  const seg = (a, b)=>{
+    if(Math.abs(a[1] - b[1]) < 1.5 && Math.abs(a[0] - b[0]) >= minW) h.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]) });
+    else if(Math.abs(a[0] - b[0]) < 1.5 && Math.abs(a[1] - b[1]) >= 4) v.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
+  };
   opList.fnArray.forEach((fn, i)=>{
     const args = opList.argsArray[i];
     if(fn === O.save) stack.push(ctm.slice());
     else if(fn === O.restore) ctm = stack.pop() || [1, 0, 0, 1, 0, 0];
     else if(fn === O.transform) ctm = mul(ctm, args);
     else if(fn === O.constructPath){
+      const next = opList.fnArray[i + 1];
+      if(next === O.clip || next === O.eoClip) return;     // recortes, no bordes
       const ops = args[0], c = args[1]; let j = 0, cur = null, start = null;
       ops.forEach(op=>{
         if(op === O.rectangle){
-          const [x, y, w, h] = c.slice(j, j + 4); j += 4;
-          const p1 = ap(ctm, x, y), p2 = ap(ctm, x + w, y + h);
-          if(Math.abs(p2[1] - p1[1]) < 2.5 && Math.abs(p2[0] - p1[0]) >= minW) out.push((p1[1] + p2[1]) / 2);
-          else if(Math.abs(p2[0] - p1[0]) >= minW){ out.push(p1[1]); out.push(p2[1]); }
+          const [x, y, w, hh] = c.slice(j, j + 4); j += 4;
+          const p1 = ap(ctm, x, y), p2 = ap(ctm, x + w, y + hh);
+          const W = Math.abs(p2[0] - p1[0]), Hh = Math.abs(p2[1] - p1[1]);
+          if(Hh < 2.5) seg([p1[0], (p1[1] + p2[1]) / 2], [p2[0], (p1[1] + p2[1]) / 2]);
+          else if(W < 2.5) seg([(p1[0] + p2[0]) / 2, p1[1]], [(p1[0] + p2[0]) / 2, p2[1]]);
+          else if(next === O.stroke || next === O.closeStroke){ seg(p1, [p2[0], p1[1]]); seg([p1[0], p2[1]], p2); seg(p1, [p1[0], p2[1]]); seg([p2[0], p1[1]], p2); }
         } else if(op === O.moveTo){ cur = start = ap(ctm, c[j], c[j + 1]); j += 2; }
-        else if(op === O.lineTo){ const nx = ap(ctm, c[j], c[j + 1]); j += 2; if(cur) addSeg(cur, nx); cur = nx; }
+        else if(op === O.lineTo){ const nx = ap(ctm, c[j], c[j + 1]); j += 2; if(cur) seg(cur, nx); cur = nx; }
         else if(op === O.curveTo){ cur = ap(ctm, c[j + 4], c[j + 5]); j += 6; }
         else if(op === O.curveTo2 || op === O.curveTo3){ cur = ap(ctm, c[j + 2], c[j + 3]); j += 4; }
-        else if(op === O.closePath){ if(cur && start) addSeg(cur, start); cur = start; }
+        else if(op === O.closePath){ if(cur && start) seg(cur, start); cur = start; }
       });
     }
   });
-  return out;
+  return { h, v };
 }
 async function fileToTableRows(file){ return isPdfFile(file) ? pdfToTableRows(file) : docxToTableRows(file); }
 function htmlToTableRows(html){
