@@ -10715,7 +10715,7 @@ function renderEvalScores(group, evaluation){
       <div class="row" style="gap:6px; margin-bottom:10px;">
         <button class="btn btn-outline btn-sm" onclick="openEvalAnalysis('${evaluation.id}')">📊 Análisis</button>
         ${evaluation.entregaLink ? '' : (hasRubric(evaluation)
-          ? `<button class="btn btn-accent btn-sm" onclick="openRubricWizard('${evaluation.id}')">📱 Corregir uno por uno</button><button class="btn btn-outline btn-sm" onclick="openRubricEditor('${evaluation.id}')">✎ Editar rúbrica</button><button class="btn btn-danger btn-sm" onclick="removeRubric('${evaluation.id}')">Quitar rúbrica</button>`
+          ? `<button class="btn btn-accent btn-sm" onclick="openRubricWizard('${evaluation.id}')">📱 Corregir uno por uno</button><button class="btn btn-outline btn-sm" onclick="openRubricEditor('${evaluation.id}')">✎ Editar rúbrica</button><button class="btn btn-outline btn-sm" onclick="openRubricDescEditor('${evaluation.id}')">✎ Descriptores</button><button class="btn btn-danger btn-sm" onclick="removeRubric('${evaluation.id}')">Quitar rúbrica</button>`
           : `<button class="btn btn-accent btn-sm" onclick="openRubricEditor('${evaluation.id}')">📋 Corregir con rúbrica</button>`)}
         ${evaluation.entregaLink ? '' : (evaluation.rubricFile
           ? `<button class="btn btn-outline btn-sm" onclick="openRubricFile('${evaluation.id}')" title="${escapeHtml(evaluation.rubricFile.name)}">📎 Ver archivo de la rúbrica</button>`
@@ -10997,7 +10997,7 @@ function renderRubricWizard(){
         ${items.map((x, n)=>{ const v = rwLevelOf(ev, s.id, x.id); return `<button type="button" class="rw-chip ${n === k ? 'cur' : ''} ${v !== null ? 'rl-' + v + ' set' : ''}" onclick="rubricWizard.it=${n}; renderRubricWizard()" title="${escapeHtml(x.text)}">${n + 1}</button>`; }).join('')}
       </div>
       <div class="rw-item">
-        <div class="rw-text"><span class="muted">Indicador ${k + 1} de ${items.length} · ${fmtNum(Number(it.max) || 3)} pts${it.grupal ? ' · 👥 grupal' : ''}</span><br><strong>${escapeHtml(it.text)}</strong>${teamOn && mates.length ? `<br><span class="muted" style="font-size:0.8rem;">Se marca también para ${mates.map(m=> escapeHtml(m.name)).join(', ')}</span>` : ''}</div>
+        <div class="rw-text"><span class="muted">Indicador ${k + 1} de ${items.length} · ${fmtNum(Number(it.max) || 3)} pts${it.grupal ? ' · 👥 grupal' : ''}</span><br><strong>${escapeHtml(it.text)}</strong> <button type="button" class="icon-mini" style="color:var(--primary); font-weight:700;" onclick="openRubricDescEditor('${ev.id}', ${k})">✎ ${it.desc ? 'Editar' : 'Agregar'} descriptores</button>${teamOn && mates.length ? `<br><span class="muted" style="font-size:0.8rem;">Se marca también para ${mates.map(m=> escapeHtml(m.name)).join(', ')}</span>` : ''}</div>
         <div class="rw-opts">
           ${rubricLevelsFor(it).map(L=>{ const d = rubricDescOf(it, L.v); return `<button type="button" class="rw-opt rl-${L.v} ${cur === L.v ? 'on' : ''}" onclick="rwSet('${it.id}', ${L.v})" aria-pressed="${cur === L.v}">
             <span class="rw-opt-head"><span class="rw-opt-lv">${L.short}</span> ${L.name} <span class="rw-opt-pts">${fmtNum(rubricItemPoints(it, L.v))} ${rubricItemPoints(it, L.v) === 1 ? 'pt' : 'pts'}</span></span>
@@ -11114,6 +11114,47 @@ function rwClear(){
   saveState(); renderRubricWizard();
 }
 function rwGo(d){ if(d > 0) rwNextStudent(); else rwStep(-1); }
+
+
+/* ---- Escribir o editar los descriptores de cada nivel de logro ---- */
+function openRubricDescEditor(evalId, onlyIdx){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !hasRubric(ev)) return;
+  const idxs = (onlyIdx === undefined || onlyIdx === null) ? ev.rubric.items.map((_, k)=> k) : [onlyIdx];
+  const old = document.getElementById('rubricDescOverlay'); if(old) old.remove();
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay'; ov.id = 'rubricDescOverlay'; ov.style.zIndex = 1100;
+  ov.innerHTML = `
+    <div class="modal-box app-font" style="max-width:640px;">
+      <button class="modal-close" onclick="document.getElementById('rubricDescOverlay').remove()" aria-label="Cerrar">✕</button>
+      <h2 style="border:none; padding-bottom:0;">✎ Descriptores de logro</h2>
+      <p class="muted" style="font-size:0.85rem;">Escribe qué debe mostrar el estudiante en cada nivel. Se ven al corregir, junto a cada botón. Puedes dejar en blanco los que no necesites.</p>
+      ${idxs.map(k=>{ const it = ev.rubric.items[k]; return `
+        <div class="rw-item" style="margin-bottom:10px;">
+          <div class="rw-text"><strong>I${k + 1}</strong> ${escapeHtml(it.text)} <span class="muted">· ${fmtNum(Number(it.max) || 3)} pts</span></div>
+          ${rubricLevelsFor(it).map(L=> `<label for="rd_${k}_${L.v}" style="margin:6px 0 2px; font-size:0.85rem;">${L.short} · ${L.name} (${fmtNum(rubricItemPoints(it, L.v))} ${rubricItemPoints(it, L.v) === 1 ? 'pt' : 'pts'})</label>
+            <textarea id="rd_${k}_${L.v}" data-k="${k}" data-v="${L.v}" rows="2" style="min-height:0; font-size:0.92rem;">${escapeHtml(rubricDescOf(it, L.v))}</textarea>`).join('')}
+        </div>`; }).join('')}
+      <div class="row" style="margin-top:12px; position:sticky; bottom:-24px; background:var(--card-bg); padding:8px 0;"><button class="btn btn-accent" onclick="saveRubricDescs('${ev.id}')">Guardar descriptores</button></div>
+    </div>`;
+  document.body.appendChild(ov);
+}
+function saveRubricDescs(evalId){
+  const group = getActiveGroup(); const ev = group && group.evaluations.find(e=> e.id === evalId);
+  if(!ev || !hasRubric(ev)) return;
+  document.querySelectorAll('#rubricDescOverlay textarea[data-k]').forEach(ta=>{
+    const it = ev.rubric.items[Number(ta.dataset.k)]; if(!it) return;
+    const v = ta.dataset.v, val = ta.value.trim();
+    if(!it.desc) it.desc = {};
+    if(val) it.desc[v] = val; else delete it.desc[v];
+    if(!Object.keys(it.desc).length) delete it.desc;
+  });
+  saveState();
+  document.getElementById('rubricDescOverlay').remove();
+  if(rubricWizard && rubricWizard.evalId === ev.id) renderRubricWizard();
+  else if(calActiveEvalId === ev.id) renderEvalScores(group, ev);
+  showToast('Descriptores guardados');
+}
 
 /* ---- Copiar la rúbrica de otra evaluación (de cualquier curso) ---- */
 function rubricSourcesFor(evalId){
