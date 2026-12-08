@@ -859,11 +859,164 @@
   .kiosk-timer > div{ height:100%; width:100%; background:var(--primary); animation-name:kioskTimer; animation-timing-function:linear; animation-fill-mode:forwards; }
   @keyframes kioskTimer{ from{ width:100%; } to{ width:0; } }
   @keyframes scanFlash{ 0%{opacity:0; transform:translateY(4px);} 10%{opacity:1; transform:none;} 75%{opacity:1;} 100%{opacity:0;} }
+
+  /* ============ DISEÑO COMPACTO (interruptor: localStorage compact_ui; clase body.compact-ui) ============ */
+  #compactTopbar, #compactBottomNav, #moreSheet{ display:none; }
+  .reg-strip, .reg-savebar{ display:none; }
+  .compact-toggle-btn.on{ color:var(--primary); }
+  .compact-bar-btn{ display:none; margin-left:auto; }
+  @media (max-width:900px){ body:not(.compact-ui) .compact-bar-btn{ display:inline-block; } body:not(.compact-ui) .compact-toggle-btn{ display:none !important; } }
+  .act-menu{ position:relative; display:inline-block; }
+  .act-pop{ position:absolute; right:0; top:calc(100% + 4px); min-width:190px; z-index:50; background:var(--card-bg); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px rgba(15,18,25,0.18); padding:4px; text-align:left; }
+  .act-pop[hidden]{ display:none; }
+  .act-pop.up{ top:auto; bottom:calc(100% + 4px); }
+  .act-item{ display:block; width:100%; text-align:left; background:none; border:none; padding:10px 12px; min-height:44px; border-radius:8px; font-family:inherit; font-weight:600; font-size:0.92rem; color:var(--text); cursor:pointer; }
+  .act-item:hover{ background:var(--bg); }
+  .act-item.danger{ color:var(--danger); }
+  .act-sep{ height:1px; background:var(--border); margin:4px 0; }
+  .act-more{ min-width:40px; min-height:34px; font-size:1.1rem; line-height:1; letter-spacing:1px; }
+  .ind-chip{ display:inline-flex; align-items:center; position:relative; min-height:36px; margin:0; padding:0 12px; border:1px solid var(--border-strong); border-radius:999px; background:var(--card-bg); color:var(--text); font-size:0.86rem; font-weight:600; line-height:1.15; cursor:pointer; }
+  .ind-chip input{ position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; margin:0; }
+  .ind-chip.on{ background:var(--primary-light); border-color:var(--primary-border); color:var(--primary-dark); }
+  .ind-chip:focus-within{ box-shadow:0 0 0 3px var(--primary-light); }
+  .ind-chip.static{ cursor:default; min-height:30px; font-size:0.82rem; }
+  .ind-chip small{ font-weight:500; color:var(--text-dim); margin-left:5px; }
+  .ind-chip-wrap{ display:inline-flex; align-items:center; gap:2px; }
+  .ind-edit{ background:none; border:none; color:var(--primary); cursor:pointer; padding:0 6px; min-height:36px; font-size:0.9rem; }
+  .reg-chips{ display:flex; flex-wrap:wrap; gap:6px 6px; align-items:center; }
+  .reg-ind-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .reg-ind-lbl{ font-size:0.74rem; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.5px; }
+  .reg-ind-tools{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .reg-ind-tools select{ flex:1; min-width:90px; width:auto; padding:6px 8px; font-size:0.86rem; text-overflow:ellipsis; }
+  .reg-ind-tools .btn{ white-space:nowrap; }
+  .reg-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+  .reg-actions .seg button{ padding:6px 10px; }
+  .reg-help{ font-size:0.82rem; margin:0 0 10px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--bg); }
+  .reg-help[hidden]{ display:none; }
+  .reg-savebar-spacer{ display:none; }
+  .ent-btn{ white-space:nowrap; }
+  body.compact-ui .reg-strip{ display:flex; align-items:center; gap:10px; background:var(--card-bg); border:1px solid var(--border); border-radius:12px; padding:6px 6px 6px 14px; margin-bottom:10px; min-height:48px; box-shadow:var(--shadow); }
+  .reg-strip-text{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:0.92rem; color:var(--text-dim); }
+  .reg-strip-text strong{ color:var(--text); }
+  .reg-strip-tag{ display:inline-block; padding:1px 8px; margin-right:6px; border-radius:999px; background:var(--primary-light); color:var(--primary-dark); font-size:0.74rem; font-weight:700; }
+  body.compact-ui .reg-panel[hidden]{ display:none; }
+  body.compact-ui .reg-save-legacy, body.compact-ui .reg-edit-banner{ display:none; }
+  body.compact-ui .reg-savebar{ display:block; position:fixed; left:0; right:0; bottom:0; z-index:58; background:var(--card-bg); border-top:1px solid var(--border); box-shadow:0 -2px 10px rgba(15,18,25,0.10); padding:8px 14px calc(8px + env(safe-area-inset-bottom)); }
+  .reg-savebar-in{ max-width:1144px; margin:0 auto; display:flex; align-items:center; gap:10px; }
+  .reg-save-count{ flex:1; min-width:0; font-weight:700; font-size:0.95rem; color:var(--text); }
+  .reg-save-count span{ color:var(--text-dim); font-weight:600; }
+  .reg-savebar .btn{ min-height:44px; padding:0 20px; }
+  body.compact-ui .reg-savebar-spacer{ display:block; height:72px; }
+  body.compact-ui .reg-table th.ent-th{ min-width:84px !important; }
+  body.compact-ui .reg-table td[data-entrega-cell] .btn{ padding:5px 8px; font-size:0.78rem; }
+  body.compact-ui .reg-table td[data-entrega-cell] .inc-toggle{ font-size:0.72rem; padding:2px 7px; }
+  body.compact-ui .reg-table td[data-entrega-cell] > div{ gap:3px !important; }
+  body.compact-ui .stk-table tbody td:first-child, body.compact-ui .stk-table thead th:first-child{ min-width:132px; max-width:190px; box-shadow:1px 0 0 var(--border); }
+  body.compact-ui .inicio-actions3{ display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:8px; margin-top:10px; }
+  body.compact-ui .inicio-actions3 .btn{ padding:10px 6px; font-size:0.86rem; min-height:44px; }
+  body.compact-ui .student-list-item:has(> .eval-actions){ flex-direction:column; align-items:stretch; }
+  body.compact-ui .eval-actions{ width:100%; display:flex; flex-wrap:nowrap; justify-content:flex-end; }
+  body.compact-ui .eval-actions > .btn-accent{ flex:1; white-space:nowrap; min-height:40px; }
+  body.compact-ui .week-quiet{ margin:8px 2px 0; font-size:0.84rem; color:var(--text-dim); }
+  body.compact-ui details.modules-fold > summary{ cursor:pointer; list-style:none; font-weight:700; font-size:1.02rem; display:flex; justify-content:space-between; align-items:center; min-height:32px; }
+  body.compact-ui details.modules-fold > summary::-webkit-details-marker{ display:none; }
+  body.compact-ui details.modules-fold > summary::after{ content:'+'; font-size:1.3rem; color:var(--text-dim); }
+  body.compact-ui details.modules-fold[open] > summary::after{ content:'\2212'; }
+  body.compact-ui details.modules-fold .quick-links-grid{ margin-top:12px; }
+
+  /* Hoja "Más" */
+  .msh-backdrop{ position:fixed; inset:0; z-index:90; background:rgba(15,18,25,0.5); }
+  .msh-panel{ position:fixed; left:0; right:0; bottom:0; z-index:91; max-height:86dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--card-bg); color:var(--text); border-radius:18px 18px 0 0; box-shadow:0 -8px 30px rgba(15,18,25,0.25); padding:8px 14px calc(14px + env(safe-area-inset-bottom)); animation:mshUp .2s ease-out; }
+  @keyframes mshUp{ from{ transform:translateY(40px); opacity:0; } to{ transform:none; opacity:1; } }
+  .msh-grip{ width:40px; height:4px; border-radius:2px; background:var(--border-strong); margin:4px auto 10px; }
+  .msh-sec{ font-size:0.72rem; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.8px; margin:14px 4px 6px; }
+  .msh-grid{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .msh-item{ display:flex; align-items:center; gap:10px; min-height:48px; padding:0 12px; border:1px solid var(--border); border-radius:12px; background:var(--card-bg); color:var(--text); font-family:inherit; font-size:0.92rem; font-weight:600; text-align:left; cursor:pointer; }
+  .msh-item .ico{ width:20px; height:20px; flex:none; color:var(--text-dim); }
+  .msh-item.active{ background:var(--primary-light); border-color:var(--primary-border); color:var(--primary-dark); }
+  .msh-item.active .ico{ color:var(--primary-dark); }
+  .msh-list{ display:flex; flex-direction:column; gap:2px; }
+  .msh-act{ display:flex; align-items:center; gap:12px; min-height:48px; padding:0 8px; border:none; border-radius:10px; background:none; color:var(--text); font-family:inherit; font-size:0.96rem; font-weight:600; text-align:left; cursor:pointer; width:100%; }
+  .msh-act:active{ background:var(--bg); }
+  .msh-act .ico{ width:20px; height:20px; flex:none; color:var(--text-dim); }
+  .msh-act small{ display:block; font-size:0.78rem; font-weight:500; color:var(--text-dim); overflow-wrap:anywhere; }
+  .msh-act .msh-dot{ margin-left:auto; width:10px; height:10px; border-radius:50%; background:var(--text-dim); flex:none; }
+  .msh-act .msh-dot.on{ background:var(--success); }
+  .msh-act .msh-dot.off{ background:var(--danger); }
+  .msh-switch{ margin-left:auto; position:relative; width:42px; height:24px; border-radius:12px; background:var(--border-strong); flex:none; transition:background .15s; }
+  .msh-switch::after{ content:''; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .msh-switch.on{ background:var(--primary); }
+  .msh-switch.on::after{ transform:translateX(18px); }
+  .msh-period{ display:flex; gap:6px; align-items:center; margin-top:6px; }
+  .msh-period select{ flex:1; min-width:0; min-height:44px; }
+  .msh-period .btn{ min-height:44px; min-width:44px; padding:0 10px; }
+  .msh-newgrp{ min-height:48px; width:100%; }
+
+  @media (max-width:900px){
+    body.compact-ui{ --ctb-h:56px; --cbn-h:58px; }
+    body.compact-ui.msh-open{ overflow:hidden; }
+    body.compact-ui.msh-open #moreSheet{ display:block; }
+    body.compact-ui .sidebar{ position:static; display:block; height:0; padding:0; margin:0; border:none; box-shadow:none; overflow:visible; z-index:auto; }
+    body.compact-ui .sidebar > :not(.side-search){ display:none !important; }
+    body.compact-ui .side-search{ display:none; }
+    body.compact-ui.csearch-open .side-search{ display:block; position:fixed; top:calc(var(--ctb-h) + env(safe-area-inset-top)); left:8px; right:8px; z-index:70; padding:8px; background:var(--card-bg); border:1px solid var(--border); border-radius:14px; box-shadow:0 8px 24px rgba(15,18,25,0.18); }
+    body.compact-ui .side-search .ico{ left:20px; }
+    body.compact-ui .side-search input{ font-size:16px; min-height:44px; padding-left:36px; }
+    body.compact-ui #selector-bar{ display:none; }
+    body.compact-ui #compactTopbar{ display:flex; align-items:center; gap:6px; position:sticky; top:0; z-index:61; height:calc(var(--ctb-h) + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 8px 0; background:var(--card-bg); border-bottom:1px solid var(--border); box-shadow:0 1px 3px rgba(15,18,25,0.06); }
+    .ctb-btn{ position:relative; flex:none; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:none; border-radius:12px; background:none; color:var(--text); cursor:pointer; padding:0; }
+    .ctb-btn:active{ background:var(--bg); }
+    .ctb-btn .ico{ width:22px; height:22px; }
+    #ctbGroup{ flex:1; min-width:0; width:auto; height:44px; padding:0 10px; font-size:1rem; font-weight:700; border-radius:12px; border:1px solid var(--border-strong); background:var(--card-bg); color:var(--text); }
+    #ctbDrive .ico{ color:var(--text-dim); }
+    #ctbDrive .ctb-dot{ position:absolute; right:8px; top:8px; width:11px; height:11px; border-radius:50%; background:var(--text-dim); border:2px solid var(--card-bg); }
+    #ctbDrive.on .ctb-dot{ background:var(--success); }
+    #ctbDrive.off .ctb-dot{ background:var(--danger); }
+    body.compact-ui.csearch-open #ctbSearch{ background:var(--primary-light); color:var(--primary-dark); }
+    body.compact-ui nav.subtabs{ position:sticky; top:calc(var(--ctb-h) + env(safe-area-inset-top)); z-index:55; background:var(--bg); padding:8px 12px; margin:0; max-width:none; gap:6px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+    body.compact-ui nav.subtabs::-webkit-scrollbar{ display:none; }
+    body.compact-ui nav.subtabs button{ flex:none; min-height:40px; padding:0 14px; font-size:0.88rem; }
+    body.compact-ui main{ padding:6px 12px calc(var(--cbn-h) + 22px + env(safe-area-inset-bottom)); }
+    body.compact-ui .page-head{ margin:0 0 10px; }
+    body.compact-ui .page-head h1{ font-size:1.2rem; }
+    body.compact-ui .page-head .muted{ margin-top:2px; font-size:0.86rem; }
+    body.compact-ui .page-head:has(+ .reg-strip){ display:none; }
+    body.compact-ui .card{ padding:14px; margin-bottom:12px; }
+    body.compact-ui #compactBottomNav{ display:grid; grid-template-columns:repeat(5, 1fr); position:fixed; left:0; right:0; bottom:0; z-index:62; height:calc(var(--cbn-h) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); background:var(--card-bg); border-top:1px solid var(--border); box-shadow:0 -1px 6px rgba(15,18,25,0.07); }
+    .cbn-btn{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:48px; border:none; background:none; color:var(--text-dim); font-family:inherit; font-size:0.7rem; font-weight:700; cursor:pointer; padding:4px 0 2px; }
+    .cbn-btn .cbn-ic{ display:flex; align-items:center; justify-content:center; width:54px; height:28px; border-radius:14px; }
+    .cbn-btn .ico{ width:22px; height:22px; }
+    .cbn-btn.active{ color:var(--primary-dark); }
+    .cbn-btn.active .cbn-ic{ background:var(--primary-light); }
+    body.compact-ui .reg-savebar{ bottom:calc(var(--cbn-h) + env(safe-area-inset-bottom)); padding-bottom:8px; }
+    body.compact-ui.kbd-open .reg-savebar, body.compact-ui.kbd-open #compactBottomNav{ display:none; }
+    body.compact-ui .toast{ bottom:calc(var(--cbn-h) + 14px + env(safe-area-inset-bottom)); }
+    body.compact-ui:has(.reg-savebar) .toast{ bottom:calc(var(--cbn-h) + 78px + env(safe-area-inset-bottom)); }
+    body.compact-ui .reg-scroll, body.compact-ui .stk-scroll{ max-height:calc(100dvh - 200px); scroll-margin-top:120px; }
+    body.compact-ui .side-actions #compactToggleBtn{ display:flex; }
+    body.compact-ui .reg-actions .btn{ min-height:40px; }
+    body.compact-ui .reg-actions .seg button{ min-height:40px; }
+    body.compact-ui .reg-strip .btn{ min-height:40px; padding:0 14px; }
+    body.compact-ui .act-more{ min-height:40px; min-width:44px; }
+    body.compact-ui .reg-ind-row .btn, body.compact-ui .reg-ind-tools .btn{ min-height:40px; }
+    .ind-chip{ min-height:40px; }
+    .ind-chip.static{ min-height:32px; }
+  }
+  @media (min-width:901px){
+    body.compact-ui .reg-savebar{ left:252px; }
+  }
 </style>
 </head>
 <body>
+<script>try{ if(localStorage.getItem('compact_ui') !== '0') document.body.classList.add('compact-ui'); }catch(e){ document.body.classList.add('compact-ui'); }</script>
 
 <div class="app-shell">
+<div id="compactTopbar" role="banner">
+  <button type="button" class="ctb-btn" id="ctbMenu" onclick="openMoreSheet()" aria-label="Abrir menú" title="Menú"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></button>
+  <select id="ctbGroup" aria-label="Curso" title="Curso"></select>
+  <button type="button" class="ctb-btn" id="ctbDrive" onclick="openDriveSettings()" aria-label="Google Drive" title="Google Drive"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 18z"/></svg><span class="ctb-dot" aria-hidden="true"></span></button>
+  <button type="button" class="ctb-btn" id="ctbSearch" onclick="toggleCompactSearch()" aria-label="Buscar estudiante" title="Buscar estudiante"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+</div>
 <aside class="sidebar app-font">
   <div class="side-brand">
     <div class="brand-logo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6"/><path d="M8 11h6"/></svg></div>
@@ -899,6 +1052,7 @@
       <button class="side-action" id="reminderSettingsBtn" onclick="openReminderSettings()" title="Recordatorio de clases"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Recordatorios</span></button>
       <button class="side-action" id="themeToggleBtn" onclick="toggleTheme()" title="Modo claro u oscuro"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span>Modo oscuro</span></button>
       <button class="side-action mobile-only" onclick="openThemeColorPicker()" title="Paleta de color"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/></svg><span>Paleta</span></button>
+      <button class="side-action compact-toggle-btn" id="compactToggleBtn" onclick="toggleCompactUi()" title="Diseño compacto" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>Diseño compacto</span></button>
     </div>
   </div>
 </aside>
@@ -919,11 +1073,21 @@
       <button class="btn btn-danger btn-sm" onclick="deletePeriod()" title="Eliminar periodo actual">🗑</button>
     </div>
   </details>
+  <button type="button" class="btn btn-outline btn-sm compact-bar-btn" onclick="toggleCompactUi()" title="Activar el diseño compacto">Diseño compacto</button>
 </div>
 <nav class="tabs subtabs app-font" id="subTabsNav" style="display:none;"></nav>
 <main id="main"></main>
 </div>
 </div>
+
+<nav id="compactBottomNav" class="app-font" aria-label="Navegación principal">
+  <button type="button" class="cbn-btn" data-cbn="inicio" onclick="cbnGo('inicio')"><span class="cbn-ic"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></span><span>Inicio</span></button>
+  <button type="button" class="cbn-btn" data-cbn="registrar" onclick="cbnGo('registrar')"><span class="cbn-ic"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 13l2 2 4-4"/></svg></span><span>Registrar</span></button>
+  <button type="button" class="cbn-btn" data-cbn="calificaciones" onclick="cbnGo('calificaciones')"><span class="cbn-ic"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/></svg></span><span>Notas</span></button>
+  <button type="button" class="cbn-btn" data-cbn="bitacora" onclick="cbnGo('bitacora')"><span class="cbn-ic"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h11l3 3v15H6z"/><path d="M10 10h6"/><path d="M10 14h6"/></svg></span><span>Bitácora</span></button>
+  <button type="button" class="cbn-btn" data-cbn="mas" onclick="openMoreSheet()"><span class="cbn-ic"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></span><span>Más</span></button>
+</nav>
+<div id="moreSheet" class="app-font" hidden></div>
 
 <div class="toast app-font" id="toast"><span id="toastText"></span><button class="toast-close-btn" id="toastCloseBtn" onclick="hideToast()">✕</button></div>
 
@@ -1047,6 +1211,13 @@ function updateDriveHeaderBadge(){
     dbtn.setAttribute('aria-label', dbtn.title);
     const lbl = dbtn.querySelector('span:not(.status-dot)');
     if(lbl) lbl.textContent = connected ? 'Google Drive' : 'Conectar Drive';
+  }
+  const cdrive = document.getElementById('ctbDrive');
+  if(cdrive){
+    cdrive.classList.toggle('on', connected);
+    cdrive.classList.toggle('off', !connected);
+    const t = connected ? 'Sesión iniciada en Google Drive' + (email ? ' (' + email + ')' : '') : 'Sin sesión en Google Drive — toca para conectar';
+    cdrive.title = t; cdrive.setAttribute('aria-label', t);
   }
   if(driveLastKnownConnected === true && connected === false){
     showToastQuick('⚠️ Se cerró tu sesión de Google Drive. Tus cambios NO se están respaldando hasta que vuelvas a conectar.');
@@ -2487,6 +2658,7 @@ function renderGroupSelect(){
     if(g.id === state.activeGroupId) opt.selected = true;
     sel.appendChild(opt);
   });
+  syncCompactGroupSelect();
 }
 document.getElementById('groupSelect').addEventListener('change', e=>{
   state.activeGroupId = e.target.value;
@@ -2542,6 +2714,153 @@ function moduleForTab(tab){
 let currentModule = 'inicio';
 let currentTab = 'inicio';
 
+/* ============ DISEÑO COMPACTO ============
+   Solo presentación: interruptor en localStorage 'compact_ui' ('0' = apagado; por defecto activado).
+   Con el interruptor apagado no se usa nada de lo siguiente. */
+function compactUiOn(){ try{ return localStorage.getItem('compact_ui') !== '0'; }catch(e){ return true; } }
+function applyCompactUi(){
+  const on = compactUiOn();
+  document.body.classList.toggle('compact-ui', on);
+  const b = document.getElementById('compactToggleBtn');
+  if(b){ b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = 'Diseño compacto: ' + (on ? 'activado' : 'apagado') + ' (toca para ' + (on ? 'apagar' : 'activar') + ')'; }
+  if(!on){ document.body.classList.remove('csearch-open', 'msh-open', 'kbd-open'); }
+}
+function toggleCompactUi(){
+  const wasEditing = currentTab === 'registrar' ? { s: registrarCurrentSessionToEdit, p: registrarCurrentPrefill } : null;
+  try{ localStorage.setItem('compact_ui', compactUiOn() ? '0' : '1'); }catch(e){}
+  closeMoreSheet();
+  applyCompactUi();
+  renderAll();
+  // Si se estaba editando una clase existente, no la pierdas al cambiar de diseño
+  if(wasEditing && wasEditing.s && currentTab === 'registrar') renderRegistrar(getActiveGroup(), wasEditing.s, wasEditing.p);
+}
+function syncCompactGroupSelect(){
+  const src = document.getElementById('groupSelect'), dst = document.getElementById('ctbGroup');
+  if(!src || !dst) return;
+  dst.innerHTML = src.innerHTML;
+  dst.value = src.value;
+}
+(function(){
+  const dst = document.getElementById('ctbGroup');
+  if(dst) dst.addEventListener('change', ()=>{
+    const src = document.getElementById('groupSelect');
+    if(!src) return;
+    src.value = dst.value;
+    src.dispatchEvent(new Event('change'));   // mismo comportamiento que el selector de siempre
+  });
+})();
+function updateCompactNav(){
+  const tab = currentTab, mod = currentModule;
+  const main = tab === 'registrar' ? 'registrar' : (mod === 'inicio' ? 'inicio' : (mod === 'calificaciones' ? 'calificaciones' : (mod === 'bitacora' ? 'bitacora' : 'mas')));
+  document.querySelectorAll('#compactBottomNav .cbn-btn').forEach(b=> b.classList.toggle('active', b.dataset.cbn === main));
+  const dst = document.getElementById('ctbGroup');
+  if(dst && !dst.options.length) syncCompactGroupSelect();
+  if(compactUiOn()){
+    const a = document.querySelector('#subTabsNav button.active');
+    if(a && a.offsetParent !== null){ try{ a.scrollIntoView({ inline:'center', block:'nearest' }); }catch(e){} }
+  }
+}
+function cbnGo(dest){
+  closeMoreSheet();
+  if(dest === 'registrar') goToTab('registrar'); else goToModule(dest);
+  window.scrollTo(0, 0);
+}
+function toggleCompactSearch(force){
+  const open = typeof force === 'boolean' ? force : !document.body.classList.contains('csearch-open');
+  document.body.classList.toggle('csearch-open', open);
+  const input = document.getElementById('studentSearch');
+  if(!input) return;
+  if(open){ setTimeout(()=> input.focus(), 30); }
+  else { input.value = ''; const box = document.getElementById('studentSearchResults'); if(box){ box.hidden = true; box.innerHTML = ''; } input.blur(); }
+}
+(function(){
+  const input = document.getElementById('studentSearch'), box = document.getElementById('studentSearchResults');
+  if(!input || !box) return;
+  box.addEventListener('click', ()=>{ if(document.body.classList.contains('csearch-open')) toggleCompactSearch(false); });
+  input.addEventListener('blur', ()=> setTimeout(()=>{ if(document.body.classList.contains('csearch-open') && !input.value) toggleCompactSearch(false); }, 250));
+  input.addEventListener('keydown', e=>{ if(e.key === 'Escape') toggleCompactSearch(false); });
+})();
+// Hoja "Más"
+function closeMoreSheet(){
+  const sh = document.getElementById('moreSheet');
+  if(!sh) return;
+  sh.hidden = true; sh.innerHTML = '';
+  document.body.classList.remove('msh-open');
+}
+function mshDo(fn){ closeMoreSheet(); try{ fn(); }catch(e){ console.error(e); } }
+function mshChangePeriod(v){ closeMoreSheet(); changePeriod(v); }
+function openMoreSheet(){
+  const sh = document.getElementById('moreSheet');
+  if(!sh) return;
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  let email = ''; try{ email = localStorage.getItem('gdrive_email') || ''; }catch(e){}
+  const dbtn = document.getElementById('driveSettingsBtn');
+  const driveOn = !!(dbtn && dbtn.classList.contains('on'));
+  const portalBtn = document.getElementById('portalQuickBtn');
+  const portalOn = !!(portalBtn && !portalBtn.hidden);
+  const icoOf = sel=> { const el = document.querySelector(sel + ' svg'); return el ? el.outerHTML : ''; };
+  const mods = [...document.querySelectorAll('#modulesNav button[data-module]')].map(b=>
+    `<button type="button" class="msh-item${b.dataset.module === currentModule ? ' active' : ''}" onclick="mshDo(()=>goToModule('${b.dataset.module}'))">${b.querySelector('svg') ? b.querySelector('svg').outerHTML : ''}<span>${escapeHtml(b.textContent.trim())}</span></button>`).join('');
+  const periods = (state.periods || []);
+  const periodOpts = ['<option value="">Todos los periodos</option>'].concat(periods.map(p=> `<option value="${p.id}" ${p.id === state.activePeriodId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`)).join('');
+  const name = (typeof teacherDisplayName === 'function') ? teacherDisplayName() : '';
+  sh.innerHTML = `
+    <div class="msh-backdrop" onclick="closeMoreSheet()"></div>
+    <div class="msh-panel" role="dialog" aria-modal="true" aria-label="Más opciones">
+      <div class="msh-grip"></div>
+      <div class="msh-sec" style="margin-top:4px;">Módulos</div>
+      <div class="msh-grid">${mods}</div>
+      <div class="msh-sec">Curso y periodo</div>
+      <button type="button" class="msh-item msh-newgrp" onclick="mshDo(()=>document.getElementById('newGroupBtn').click())"><span>+ Curso</span></button>
+      <div class="msh-period">
+        <select id="mshPeriod" aria-label="Periodo lectivo" onchange="mshChangePeriod(this.value)">${periodOpts}</select>
+        <button type="button" class="btn btn-accent" onclick="mshDo(createPeriod)" title="Crear nuevo periodo" aria-label="Crear periodo">+</button>
+        <button type="button" class="btn btn-outline" onclick="mshDo(editPeriod)" title="Editar periodo actual" aria-label="Editar periodo">&#9998;</button>
+        <button type="button" class="btn btn-danger" onclick="mshDo(deletePeriod)" title="Eliminar periodo actual" aria-label="Eliminar periodo">&#128465;</button>
+      </div>
+      <div class="msh-sec">Acciones</div>
+      <div class="msh-list">
+        ${portalOn ? `<button type="button" class="msh-act" onclick="mshDo(quickPublishPortal)">${icoOf('#portalQuickBtn')}<span>Publicar portal</span></button>` : ''}
+        <button type="button" class="msh-act" onclick="mshDo(openDriveSettings)">${icoOf('#driveSettingsBtn')}<span>Google Drive${email ? `<small>${escapeHtml(email)}</small>` : `<small>${driveOn ? 'Sesión iniciada' : 'Sin sesión · conectar'}</small>`}</span><span class="msh-dot ${driveOn ? 'on' : 'off'}"></span></button>
+        <button type="button" class="msh-act" onclick="mshDo(openReminderSettings)">${icoOf('#reminderSettingsBtn')}<span>Recordatorios</span></button>
+        <button type="button" class="msh-act" onclick="mshDo(toggleTheme)">${icoOf('#themeToggleBtn')}<span>${isDark ? 'Modo claro' : 'Modo oscuro'}</span></button>
+        <button type="button" class="msh-act" onclick="mshDo(openThemeColorPicker)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/></svg><span>Paleta de color</span></button>
+        <button type="button" class="msh-act" onclick="mshDo(editTeacherName)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span>Saludo y nombre<small>${name ? escapeHtml(name) : 'Toca para poner tu nombre'}</small></span></button>
+        <button type="button" class="msh-act" role="switch" aria-checked="true" onclick="toggleCompactUi()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>Diseño compacto</span><span class="msh-switch on"></span></button>
+      </div>
+    </div>`;
+  sh.hidden = false;
+  document.body.classList.add('msh-open');
+}
+// Menú "⋯" de acciones (Calificaciones)
+function actMenuHtml(items){
+  return `<div class="act-menu"><button type="button" class="btn btn-outline btn-sm act-more" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones" title="Más acciones" onclick="toggleActMenu(this, event)">&#8943;</button><div class="act-pop" role="menu" hidden>${items.map(it=> it === '-' ? '<div class="act-sep"></div>' : `<button type="button" role="menuitem" class="act-item${it.danger ? ' danger' : ''}" onclick="closeActMenus(); ${it.onclick}">${it.label}</button>`).join('')}</div></div>`;
+}
+function closeActMenus(){
+  document.querySelectorAll('.act-pop').forEach(p=>{ p.hidden = true; p.classList.remove('up'); });
+  document.querySelectorAll('.act-more[aria-expanded="true"]').forEach(b=> b.setAttribute('aria-expanded', 'false'));
+}
+function toggleActMenu(btn, ev){
+  if(ev) ev.stopPropagation();
+  const pop = btn.nextElementSibling;
+  const wasOpen = pop && !pop.hidden;
+  closeActMenus();
+  if(!pop || wasOpen) return;
+  pop.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  const r = pop.getBoundingClientRect();
+  const navH = document.body.classList.contains('compact-ui') && window.innerWidth <= 900 ? 70 : 0;
+  if(r.bottom > window.innerHeight - navH && btn.getBoundingClientRect().top - r.height > 60) pop.classList.add('up');
+}
+document.addEventListener('click', e=>{ if(!e.target.closest('.act-menu')) closeActMenus(); });
+// El teclado virtual no debe quedar tapado por las barras fijas: se ocultan mientras se escribe
+(function(){
+  const isText = el=> el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type || 'text')));
+  document.addEventListener('focusin', e=>{ if(isText(e.target)) document.body.classList.add('kbd-open'); });
+  document.addEventListener('focusout', ()=> setTimeout(()=>{ if(!isText(document.activeElement)) document.body.classList.remove('kbd-open'); }, 60));
+})();
+applyCompactUi();
+
 function renderNav(){
   document.querySelectorAll('#modulesNav button').forEach(b=> b.classList.toggle('active', b.dataset.module === currentModule));
   const subNav = document.getElementById('subTabsNav');
@@ -2553,6 +2872,7 @@ function renderNav(){
     subNav.style.display = 'none';
     subNav.innerHTML = '';
   }
+  updateCompactNav();
 }
 function goToTab(tab){
   currentTab = tab;
@@ -3434,6 +3754,7 @@ function renderInicio(){
   const todayWeekday = jsWeekdayToOurDay(now.getDay());
   const todayEntries = state.schedule.filter(e=> e.day === todayWeekday).sort((a,b)=> a.startTime.localeCompare(b.startTime));
   const currentOrNext = findCurrentOrNextClass();
+  const cx = compactUiOn();
 
   main.innerHTML = inicioTopHtml() + `
     ${currentOrNext ? (()=>{
@@ -3444,9 +3765,9 @@ function renderInicio(){
           <p class="muted" style="margin-bottom:4px;">${currentOrNext.status === 'now' ? '🔴 Clase en curso' : '⏭ Tu próxima clase de hoy'}</p>
           <h2 style="border:none; padding-bottom:0; margin-bottom:2px;">${escapeHtml(g ? g.name : '(curso eliminado)')}</h2>
           <p class="muted">${entry.startTime}${entry.endTime ? ' – ' + entry.endTime : ''}${entry.note ? ' · ' + escapeHtml(entry.note) : ''}</p>
-          <div class="row" style="justify-content:center; margin-top:8px;">
-            <button class="btn btn-accent" onclick="goToDateClass('${entry.id}','${todayISO}')">📝 Registrar clase ahora</button>
-            <button class="btn btn-accent" onclick="goToEntregasForGroup('${entry.groupId}')">📥 Entregas</button>
+          <div class="row${cx ? ' inicio-actions3' : ''}" style="justify-content:center; margin-top:8px;">
+            <button class="btn btn-accent" onclick="goToDateClass('${entry.id}','${todayISO}')">📝 Registrar clase${cx ? '' : ' ahora'}</button>
+            <button class="btn ${cx ? 'btn-outline' : 'btn-accent'}" onclick="goToEntregasForGroup('${entry.groupId}')">📥 Entregas</button>
             <button class="btn btn-outline" onclick="goToBitacoraForGroup('${entry.groupId}')">📓 Bitácora</button>
           </div>
         </div>
@@ -3476,8 +3797,8 @@ function renderInicio(){
                 <div class="muted">${e.startTime}${e.endTime ? ' – ' + e.endTime : ''}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
               </div>
               <div class="row" style="gap:6px;">
-                <button class="btn btn-sm ${registered ? 'btn-outline' : 'btn-accent'}" onclick="goToDateClass('${e.id}','${todayISO}')">📝 ${registered ? 'Asistencia ✓' : 'Asistencia'}</button>
-                <button class="btn btn-sm ${entregasHoy.length > 0 ? 'btn-accent' : 'btn-outline'}" onclick="goToEntregasForGroup('${e.groupId}')" title="${entregaLabel}">📥 ${entregasHoy.length > 0 ? entregaLabel : 'Entrega'}</button>
+                <button class="btn btn-sm ${registered || cx ? 'btn-outline' : 'btn-accent'}" onclick="goToDateClass('${e.id}','${todayISO}')">📝 ${registered ? 'Asistencia ✓' : 'Asistencia'}</button>
+                <button class="btn btn-sm ${entregasHoy.length > 0 && !cx ? 'btn-accent' : 'btn-outline'}" onclick="goToEntregasForGroup('${e.groupId}')" title="${entregaLabel}">📥 ${entregasHoy.length > 0 ? entregaLabel : 'Entrega'}</button>
                 <button class="btn btn-outline btn-sm" onclick="goToBitacoraForGroup('${e.groupId}')">📓</button>
               </div>
             </div>
@@ -3489,7 +3810,13 @@ function renderInicio(){
     <div class="card app-font">
       <h2>Resumen semanal</h2>
       <div class="week-summary">
-        ${buildWeekSummary().map(d=>{
+        ${(()=>{
+          if(!cx) return '';
+          const all = buildWeekSummary();
+          const withNews = all.filter(d=> d.classesThatDay.length || d.entregasThatDay.length || d.evaluationsThatDay.length);
+          return withNews.length === 0 ? '<div class="week-quiet" style="margin:0;">Sin novedades esta semana</div>' : '';
+        })()}
+        ${buildWeekSummary().filter(d=> !cx || d.classesThatDay.length || d.entregasThatDay.length || d.evaluationsThatDay.length).map(d=>{
           const isToday = d.iso === todayISO;
           const dayName = DAY_NAMES[jsWeekdayToOurDay(d.date.getDay())-1];
           const hasNothing = d.classesThatDay.length === 0 && d.entregasThatDay.length === 0 && d.evaluationsThatDay.length === 0;
@@ -3515,11 +3842,17 @@ function renderInicio(){
             </div>
           `;
         }).join('')}
+        ${(()=>{
+          if(!cx) return '';
+          const all = buildWeekSummary();
+          const withNews = all.filter(d=> d.classesThatDay.length || d.entregasThatDay.length || d.evaluationsThatDay.length);
+          return withNews.length > 0 && withNews.length < all.length ? '<div class="week-quiet">Resto de la semana sin novedades</div>' : '';
+        })()}
       </div>
     </div>
 
     <div class="card app-font">
-      <h2>Accesos directos</h2>
+      ${cx ? '<details class="modules-fold"><summary>Todos los módulos</summary>' : '<h2>Accesos directos</h2>'}
       <div class="quick-links-grid">
         <button class="btn btn-accent quick-link-btn" onclick="goToTab('registrar')">📝<span>Registrar clase</span></button>
         <button class="btn btn-accent quick-link-btn" onclick="goToTab('bitacora')">📓<span>Bitácora</span></button>
@@ -3534,6 +3867,7 @@ function renderInicio(){
         <button class="btn btn-outline quick-link-btn" onclick="goToTab('entregas')">📥<span>Entregas</span></button>
         <button class="btn btn-outline quick-link-btn" onclick="goToTab('calificaciones')">🎯<span>Calificaciones</span></button>
       </div>
+      ${cx ? '</details>' : ''}
     </div>
 
     <div class="card app-font">
@@ -3816,6 +4150,7 @@ function toggleRegistrarIndicator(id, checked){
   } else {
     registrarIndicatorSelection = registrarIndicatorSelection.filter(i=>i!==id);
   }
+  if(compactUiOn()) return regRerenderKeeping();
   renderRegistrar(getActiveGroup(), registrarCurrentSessionToEdit, registrarCurrentPrefill);
 }
 function toggleAllIndicators(group, selectAll){
@@ -3826,10 +4161,12 @@ function toggleAllIndicators(group, selectAll){
   } else {
     registrarIndicatorSelection = registrarIndicatorSelection.filter(id=> !visibleIds.includes(id));
   }
+  if(compactUiOn()) return regRerenderKeeping();
   renderRegistrar(group, registrarCurrentSessionToEdit, registrarCurrentPrefill);
 }
 function changeRegistrarThemeFilter(tema){
   registrarThemeFilter = tema || '';
+  if(compactUiOn()) return regRerenderKeeping();
   renderRegistrar(getActiveGroup(), registrarCurrentSessionToEdit, registrarCurrentPrefill);
 }
 
@@ -3862,6 +4199,7 @@ function closeQuickIndicatorForm(){
 }
 function saveQuickIndicatorForm(){
   const group = getActiveGroup();
+  const _keep = compactUiOn() ? snapshotRegistrarInputs() : null;
   const name = document.getElementById('quickIndName').value.trim();
   const tema = readTemaSelectValue('quickIndTemaSelect', 'quickIndTemaNew');
   let levels = parseInt(document.getElementById('quickIndLevels').value, 10);
@@ -3874,7 +4212,9 @@ function saveQuickIndicatorForm(){
   registrarIndicatorSelection.push(newIndicator.id);
   saveState();
   closeQuickIndicatorForm();
+  if(_keep) regIndPickerOpen = true;
   renderRegistrar(group, registrarCurrentSessionToEdit, registrarCurrentPrefill);
+  if(_keep) restoreRegistrarInputs(_keep);
   showToast('Indicador agregado y seleccionado');
 }
 
@@ -3923,6 +4263,8 @@ function toggleQuickTeams(){
 // Guarda lo que ya se marcó en la tabla para no perderlo al volver a dibujarla
 function snapshotRegistrarInputs(){
   const snap = { sel: {}, obs: {}, att: {} };
+  const _v = id=> { const el = document.getElementById(id); return el ? el.value : null; };
+  snap.meta = { date: _v('sessionDate'), time: _v('sessionTime'), proc: _v('sessionProcess') };
   document.querySelectorAll('select[data-student][data-indicator]').forEach(el=> snap.sel[el.dataset.student + '|' + el.dataset.indicator] = el.value);
   document.querySelectorAll('textarea[data-student][data-obs]').forEach(el=> snap.obs[el.dataset.student] = el.value);
   document.querySelectorAll('input[data-attendance-student]').forEach(el=> snap.att[el.dataset.attendanceStudent] = el.checked);
@@ -3934,6 +4276,13 @@ function restoreRegistrarInputs(snap){
   document.querySelectorAll('textarea[data-student][data-obs]').forEach(el=>{ const v = snap.obs[el.dataset.student]; if(v !== undefined) el.value = v; });
   document.querySelectorAll('input[data-attendance-student]').forEach(el=>{ const v = snap.att[el.dataset.attendanceStudent]; if(v !== undefined) el.checked = v; });
   syncTeamSelectsFromMembers();
+  if(compactUiOn() && snap.meta){
+    [['sessionDate','date'],['sessionTime','time'],['sessionProcess','proc']].forEach(([id,k])=>{
+      const el = document.getElementById(id);
+      if(el && snap.meta[k] !== null && snap.meta[k] !== undefined) el.value = snap.meta[k];
+    });
+    updateRegStrip(); updateRegBar();
+  }
 }
 function changeRegistrarTeamSet(id){
   const snap = snapshotRegistrarInputs();
@@ -4059,6 +4408,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
     return;
   }
 
+  if(registrarIndicatorSelection === null){ regPanelOpen = false; regIndPickerOpen = null; regHelpOpen = false; } // entrada nueva a "Registrar clase"
   // Inicializar modo de asistencia solamente (sin indicadores)
   if(registrarAttendanceOnly === null){
     registrarAttendanceOnly = isEdit ? (!sessionToEdit.indicatorSnapshot || sessionToEdit.indicatorSnapshot.length === 0) : false;
@@ -4099,7 +4449,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
   }
 
   const saveButtonsRow = `
-    <div class="row">
+    <div class="row reg-save-legacy">
       <button class="btn btn-accent" onclick="handleSaveSession()">💾 ${isEdit ? 'Actualizar registro' : 'Guardar registro de esta clase'}</button>
       ${isEdit ? '<button class="btn btn-outline" onclick="goToTab(\'historial\')">Cancelar</button>' : ''}
     </div>
@@ -4107,9 +4457,11 @@ function renderRegistrar(group, sessionToEdit, prefill){
 
   const sessionDateValue = isEdit ? sessionToEdit.date : (prefill && prefill.date ? prefill.date : today);
   const entregasDelDia = getActiveEntregas(group).filter(e=> e.date === sessionDateValue);
+  const cx = compactUiOn();
 
   main.innerHTML = `
     ${groupHeaderCard(group)}
+    ${cx ? regStripHtml(isEdit) + '<div class="reg-panel" id="regPanel"' + (regPanelOpen ? '' : ' hidden') + '>' : ''}
     <div class="card app-font" style="padding:10px 16px;">
       <div class="flex-between">
         <span class="muted">Proceso activo: <strong style="color:var(--primary);">${group.activeProcessId ? escapeHtml((group.processes.find(p=>p.id===group.activeProcessId)||{}).name || '—') : 'Ninguno (todos los procesos)'}</strong>
@@ -4117,7 +4469,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
         <button class="btn btn-accent btn-sm" onclick="goToTab('entregas')">📥 Entregas de este curso</button>
       </div>
     </div>
-    ${isEdit ? '<div class="card app-font" style="border-left:4px solid var(--primary);"><strong>Editando clase existente</strong> <span class="muted">— los cambios reemplazarán el registro original.</span></div>' : ''}
+    ${isEdit ? '<div class="card app-font reg-edit-banner" style="border-left:4px solid var(--primary);"><strong>Editando clase existente</strong> <span class="muted">— los cambios reemplazarán el registro original.</span></div>' : ''}
 
     ${saveButtonsRow}
 
@@ -4166,8 +4518,9 @@ function renderRegistrar(group, sessionToEdit, prefill){
         </div>`}
       </div>`}
     </div>
+    ${cx ? '</div>' : ''}
 
-    ${registrarAttendanceOnly ? '' : `
+    ${registrarAttendanceOnly ? '' : (cx ? regCompactIndicatorsHtml(group, indicatorThemes, indicatorsToShow, selectedIndicators) : `
     <div class="card app-font">
       <div class="flex-between">
         <h2 style="border:none; margin-bottom:0; padding-bottom:0;">Indicadores de esta clase</h2>
@@ -4200,7 +4553,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
         }
       </div>
     </div>
-    `}
+    `)}
 
     ${registrarAttendanceOnly ? `
     <div class="card app-font">
@@ -4214,7 +4567,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
         <thead>
           <tr>
             <th>Estudiante</th><th>Presente</th>
-            ${entregasDelDia.map(entrega=>`<th style="min-width:150px;">📥 ${escapeHtml(entrega.name)}<br><button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="markAllEntregaDeliveredInline('${entrega.id}')">Todos</button></th>`).join('')}
+            ${entregasDelDia.map(entrega=>`<th class="ent-th" style="min-width:150px;">📥 ${escapeHtml(entrega.name)}<br><button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="markAllEntregaDeliveredInline('${entrega.id}')">Todos</button></th>`).join('')}
             <th style="min-width:180px;">Observaciones</th>
           </tr>
         </thead>
@@ -4237,7 +4590,7 @@ function renderRegistrar(group, sessionToEdit, prefill){
     </div>
     ` : (selectedIndicators.length === 0 ? '<div class="card app-font"><div class="empty-state">Selecciona al menos un indicador arriba para completar el cotejo, o activa "Registrar solo asistencia".</div></div>' : `
     <div class="card app-font">
-      <div class="flex-between">
+      ${cx ? regActionsCompactHtml(entregasDelDia.length > 0) : `      <div class="flex-between">
         <h2 style="border:none; margin-bottom:0; padding-bottom:0;">Cotejo y observaciones por estudiante</h2>
         <div class="row" style="gap:6px;">
           <button class="btn btn-outline btn-sm" onclick="markAllMaxScores()">✅ Marcar todos con nota máxima</button>
@@ -4250,17 +4603,17 @@ function renderRegistrar(group, sessionToEdit, prefill){
           <button type="button" role="radio" aria-checked="${regScoreMode() === 'list'}" class="${regScoreMode() === 'list' ? 'on' : ''}" onclick="setRegScoreMode('list')">▾ Lista</button>
         </div>
         <span class="muted" style="font-size:0.8rem;">${regScoreMode() === 'tap' ? 'Toca la casilla: <strong>1 vez = máximo</strong>, cada toque más <strong>resta 1</strong>; después de 0 queda vacía.' : 'Elige el puntaje en cada lista.'} <strong>Máx</strong> / <strong>Mín</strong> junto al nombre ponen todos los indicadores del estudiante al máximo o en 0.</span>
-      </div>
+      </div>`}
       ${regTeamSet ? `<div class="grp-banner"><div><strong>👥 Por grupos:</strong> en la fila de cada grupo elige los puntajes y presiona <strong>«Asignar a todo el grupo»</strong>. Después puedes cambiar a cualquier integrante.</div></div>`
         : (registrarMode !== 'individual' ? `<div class="grp-banner"><div><strong>👥 Por grupos:</strong> arma o elige los grupos en "Datos de la clase".</div></div>` : '')}
-      ${entregasDelDia.length > 0 ? '<p class="muted" style="font-size:0.78rem;">Las columnas 📥 marcan la entrega de ese día — quedan como un registro independiente del cotejo.</p>' : ''}
+      ${entregasDelDia.length > 0 && !cx ? '<p class="muted" style="font-size:0.78rem;">Las columnas 📥 marcan la entrega de ese día — quedan como un registro independiente del cotejo.</p>' : ''}
       <div class="reg-scroll">
       <table class="reg-table">
         <thead>
           <tr>
             <th>Estudiante</th>
             ${selectedIndicators.map(ind=>`<th class="indicator-header-name">${escapeHtml(ind.name)}<br><span style="font-weight:400; text-transform:none;">(0-${ind.levels || 5})</span></th>`).join('')}
-            ${entregasDelDia.map(entrega=>`<th style="min-width:150px;">📥 ${escapeHtml(entrega.name)}<br><button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="markAllEntregaDeliveredInline('${entrega.id}')">Todos</button></th>`).join('')}
+            ${entregasDelDia.map(entrega=>`<th class="ent-th" style="min-width:150px;">📥 ${escapeHtml(entrega.name)}<br><button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="markAllEntregaDeliveredInline('${entrega.id}')">Todos</button></th>`).join('')}
             <th style="min-width:180px;">Observaciones</th>
           </tr>
         </thead>
@@ -4299,18 +4652,157 @@ function renderRegistrar(group, sessionToEdit, prefill){
     `)}
 
     ${saveButtonsRow}
+    ${cx ? regSaveBarHtml(isEdit) : ''}
   `;
   syncTeamSelectsFromMembers();
   refreshGroupBadges();
+  if(cx) initRegCompact();
 }
+
+/* ---- Registrar clase: diseño compacto (franja-resumen, chips, barra de guardado fija) ---- */
+let regPanelOpen = false;     // panel "Datos de la clase" desplegado
+let regIndPickerOpen = null;  // null = automático (abierto si no hay indicadores elegidos), true/false = elección del usuario
+let regHelpOpen = false;
+function regStripHtml(isEdit){
+  return `<div class="reg-strip app-font" id="regStrip"><div class="reg-strip-text" id="regStripText"></div><button type="button" class="btn btn-outline btn-sm" id="regPanelBtn" aria-expanded="${regPanelOpen}" aria-controls="regPanel" onclick="toggleRegPanel()">${regPanelOpen ? 'Listo' : 'Editar'}</button></div>`;
+}
+function toggleRegPanel(){
+  regPanelOpen = !regPanelOpen;
+  const p = document.getElementById('regPanel'), b = document.getElementById('regPanelBtn');
+  if(p) p.hidden = !regPanelOpen;
+  if(b){ b.textContent = regPanelOpen ? 'Listo' : 'Editar'; b.setAttribute('aria-expanded', String(regPanelOpen)); }
+}
+const REG_DAYS_SHORT = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+function updateRegStrip(){
+  const el = document.getElementById('regStripText');
+  if(!el) return;
+  const dEl = document.getElementById('sessionDate'), tEl = document.getElementById('sessionTime'), pEl = document.getElementById('sessionProcess');
+  let fecha = 'Sin fecha';
+  if(dEl && dEl.value){
+    const [y, m, d] = dEl.value.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if(!isNaN(dt)) fecha = REG_DAYS_SHORT[dt.getDay()] + ' ' + d + '/' + m;
+  }
+  const parts = ['<strong>' + escapeHtml(fecha) + '</strong>'];
+  parts.push(tEl && tEl.value ? escapeHtml(tEl.value) : 'sin hora');
+  if(registrarAttendanceOnly) parts.push('solo asistencia');
+  else {
+    const n = (registrarIndicatorSelection || []).length;
+    parts.push(n + (n === 1 ? ' indicador' : ' indicadores'));
+    if(registrarMode && registrarMode !== 'individual') parts.push('por grupos');
+  }
+  if(pEl && pEl.value){ const o = pEl.options[pEl.selectedIndex]; if(o) parts.push('Proceso: ' + escapeHtml(o.textContent)); }
+  el.innerHTML = (registrarCurrentSessionToEdit ? '<span class="reg-strip-tag">Editando</span>' : '') + parts.join(' · ');
+  el.title = el.textContent;
+}
+function regCompactIndicatorsHtml(group, themes, toShow, selected){
+  const folded = selected.length > 0 && regIndPickerOpen !== true;
+  if(folded){
+    return `<div class="card app-font reg-ind"><div class="reg-ind-row"><span class="reg-ind-lbl">Indicadores</span><div class="reg-chips" style="flex:1; min-width:140px;">${selected.map(i=> `<span class="ind-chip on static">${i.grupal ? '👥 ' : ''}${escapeHtml(i.name)}</span>`).join('')}</div><button type="button" class="btn btn-outline btn-sm" onclick="setRegIndPicker(true)">Cambiar</button></div></div>`;
+  }
+  const allSel = selected.length >= group.indicators.length;
+  const chip = ind=> `<span class="ind-chip-wrap"><label class="ind-chip${registrarIndicatorSelection.includes(ind.id) ? ' on' : ''}"><input type="checkbox" value="${ind.id}" ${registrarIndicatorSelection.includes(ind.id) ? 'checked' : ''} onchange="toggleRegistrarIndicator('${ind.id}', this.checked)">${ind.grupal ? '👥 ' : ''}${escapeHtml(ind.name)}${ind.tema ? `<small>${escapeHtml(ind.tema)}</small>` : ''}</label><button type="button" class="ind-edit" onclick="openIndicatorForm('${ind.id}')" title="Editar indicador" aria-label="Editar indicador ${escapeHtml(ind.name)}">&#9998;</button></span>`;
+  return `<div class="card app-font reg-ind">
+    <div class="reg-ind-tools">
+      ${themes.length ? `<select aria-label="Filtrar por unidad o tema" onchange="changeRegistrarThemeFilter(this.value)"><option value="">Todos los temas</option>${themes.map(t=> `<option value="${escapeHtml(t)}" ${registrarThemeFilter === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>` : ''}
+      <button type="button" class="btn btn-outline btn-sm" onclick="toggleAllIndicators(getActiveGroup(), ${selected.length < group.indicators.length})">${allSel ? 'Ninguno' : 'Todos'}</button>
+      <button type="button" class="btn btn-accent btn-sm" onclick="openQuickIndicatorForm()">+ Nuevo</button>
+      ${selected.length ? '<button type="button" class="btn btn-outline btn-sm" onclick="setRegIndPicker(false)">Listo</button>' : ''}
+    </div>
+    ${toShow.length === 0 ? '<p class="muted" style="margin:0;">No hay indicadores para este tema. Crea uno con "+ Nuevo".</p>' : `<div class="reg-chips">${toShow.map(chip).join('')}</div>`}
+  </div>`;
+}
+function setRegIndPicker(open){
+  regIndPickerOpen = open;
+  const snap = snapshotRegistrarInputs();
+  renderRegistrar(getActiveGroup(), registrarCurrentSessionToEdit, registrarCurrentPrefill);
+  restoreRegistrarInputs(snap);
+}
+// Re-dibuja "Registrar clase" conservando lo escrito (fecha, hora, proceso, puntajes, observaciones, asistencia)
+function regRerenderKeeping(){
+  regIndPickerOpen = true;
+  const snap = snapshotRegistrarInputs();
+  renderRegistrar(getActiveGroup(), registrarCurrentSessionToEdit, registrarCurrentPrefill);
+  restoreRegistrarInputs(snap);
+}
+function regActionsCompactHtml(hasEntregas){
+  const tap = regScoreMode() === 'tap';
+  return `<div class="reg-actions">
+      <button type="button" class="btn btn-outline btn-sm" onclick="markAllMaxScores()" title="Marcar todos con nota máxima">Todos con máximo</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="repeatLastClass()" title="Repetir última clase">Repetir última</button>
+      <div class="seg" role="radiogroup" aria-label="Cómo poner los puntajes">
+        <button type="button" role="radio" aria-checked="${tap}" class="${tap ? 'on' : ''}" onclick="setRegScoreMode('tap')">Toques</button>
+        <button type="button" role="radio" aria-checked="${!tap}" class="${!tap ? 'on' : ''}" onclick="setRegScoreMode('list')">Lista</button>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="regHelpBtn" aria-expanded="${regHelpOpen}" aria-label="Ayuda" title="Ayuda" onclick="toggleRegHelp()" style="margin-left:auto; min-width:40px;">?</button>
+    </div>
+    <div class="reg-help muted" id="regHelp" ${regHelpOpen ? '' : 'hidden'}>${tap ? 'Toca la casilla: <strong>1 vez = máximo</strong>, cada toque más <strong>resta 1</strong>; después de 0 queda vacía.' : 'Elige el puntaje en cada lista.'} <strong>Máx</strong> / <strong>Mín</strong> junto al nombre ponen todos los indicadores del estudiante al máximo o en 0.${hasEntregas ? ' Las columnas 📥 marcan la entrega de ese día: quedan como un registro independiente del cotejo.' : ''}</div>`;
+}
+function toggleRegHelp(){
+  regHelpOpen = !regHelpOpen;
+  const h = document.getElementById('regHelp'), b = document.getElementById('regHelpBtn');
+  if(h) h.hidden = !regHelpOpen;
+  if(b) b.setAttribute('aria-expanded', String(regHelpOpen));
+}
+function regSaveBarHtml(isEdit){
+  return `<div class="reg-savebar-spacer"></div><div class="reg-savebar app-font" id="regSaveBar"><div class="reg-savebar-in"><span class="reg-save-count" id="regSaveCount"></span>${isEdit ? '<button type="button" class="btn btn-outline" onclick="regBarCancel()">Cancelar</button>' : ''}<button type="button" class="btn btn-accent" id="regBarSaveBtn" onclick="regBarSave()">${isEdit ? 'Actualizar' : 'Guardar'}</button></div></div>`;
+}
+// Los botones de la barra disparan los mismos botones de siempre (ocultos pero presentes en el DOM)
+function regBarSave(){
+  const b = document.querySelector('.reg-save-legacy .btn-accent');
+  if(b) b.click(); else handleSaveSession();
+}
+function regBarCancel(){
+  const b = document.querySelector('.reg-save-legacy .btn-outline');
+  if(b) b.click(); else goToTab('historial');
+}
+function regCounts(){
+  const group = getActiveGroup();
+  if(!group) return null;
+  const done = new Set();
+  if(registrarAttendanceOnly) document.querySelectorAll('input[data-attendance-student]').forEach(cb=>{ if(cb.checked) done.add(cb.dataset.attendanceStudent); });
+  else document.querySelectorAll('select[data-student][data-indicator]').forEach(sel=>{ if(sel.value !== '') done.add(sel.dataset.student); });
+  document.querySelectorAll('td[data-entrega-cell]').forEach(td=>{
+    const k = td.dataset.entregaCell.split('::');
+    const en = (group.entregas || []).find(e=> e.id === k[0]);
+    if(en && en.estados && en.estados[k[1]]) done.add(k[1]);
+  });
+  return { n: done.size, m: group.students.length };
+}
+function updateRegBar(){
+  const el = document.getElementById('regSaveCount');
+  if(!el) return;
+  const c = regCounts();
+  if(c) el.innerHTML = c.n + '/' + c.m + ' <span>con registro</span>';
+}
+let regBarTimers = [];
+function regScheduleBarUpdate(){
+  regBarTimers.forEach(clearTimeout);
+  regBarTimers = [setTimeout(updateRegBar, 0), setTimeout(updateRegBar, 120)];
+}
+function initRegCompact(){
+  ['sessionDate','sessionTime','sessionProcess'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el){ el.addEventListener('input', updateRegStrip); el.addEventListener('change', updateRegStrip); }
+  });
+  updateRegStrip();
+  updateRegBar();
+}
+(function(){
+  const m = document.getElementById('main');
+  if(!m) return;
+  ['click','change','input'].forEach(ev=> m.addEventListener(ev, ()=>{ if(currentTab === 'registrar') regScheduleBarUpdate(); }));
+})();
 
 function entregaCellHtml(entrega, studentId){
   const estado = entrega.estados ? entrega.estados[studentId] : null;
   const info = estado ? ENTREGA_ESTADOS[estado] : null;
+  const shortLbl = { en_plazo: '✓ En plazo', fuera_plazo: '◷ Atrasada', no_entregada: '✕ No' };
+  const cxe = compactUiOn();
   return `
     <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-      <button class="btn btn-sm" style="${info ? `background:${info.color.bg}; color:${info.color.text}; border:1px solid ${info.color.border};` : ''}" onclick="toggleEntregaDeliveredInline('${entrega.id}','${studentId}')">
-        ${info ? info.label : (entregaIsOpen(entrega) ? '⏳ En plazo · Marcar' : '⬜ Marcar')}
+      <button class="btn btn-sm${cxe ? ' ent-btn' : ''}" ${cxe ? `title="${info ? info.label : 'Marcar entrega'}"` : ''} style="${info ? `background:${info.color.bg}; color:${info.color.text}; border:1px solid ${info.color.border};` : ''}" onclick="toggleEntregaDeliveredInline('${entrega.id}','${studentId}')">
+        ${cxe ? (info ? shortLbl[estado] : 'Marcar') : (info ? info.label : (entregaIsOpen(entrega) ? '⏳ En plazo · Marcar' : '⬜ Marcar'))}
       </button>
       ${estado !== 'en_plazo' ? `<button class="btn btn-outline btn-sm" onclick="markEntregaExceptionInline('${entrega.id}','${studentId}')" title="Marcar en plazo por excepción">🔓</button>` : ''}
       ${entregaIncToggleHtml(entrega, studentId, `refreshEntregaInlineCell('${entrega.id}','${studentId}')`)}
@@ -4319,8 +4811,10 @@ function entregaCellHtml(entrega, studentId){
 }
 
 function toggleAttendanceOnlyMode(checked){
+  const _keep = compactUiOn() ? snapshotRegistrarInputs() : null;
   registrarAttendanceOnly = checked;
   renderRegistrar(getActiveGroup(), registrarCurrentSessionToEdit, registrarCurrentPrefill);
+  if(_keep) restoreRegistrarInputs(_keep);
 }
 function markAllAttendance(present){
   document.querySelectorAll('input[type="checkbox"][data-attendance-student]').forEach(cb=>{ cb.checked = present; });
@@ -4353,7 +4847,10 @@ function repeatLastClass(){
   const lastIndIds = (last.indicatorSnapshot || []).map(i=>i.id).filter(id=> group.indicators.some(ind=>ind.id===id));
   if(lastIndIds.length){
     registrarIndicatorSelection = lastIndIds;
+    const _meta = compactUiOn() ? snapshotRegistrarInputs() : null;
+    if(_meta){ _meta.sel = {}; _meta.obs = {}; _meta.att = {}; }   // solo se conservan fecha, hora y proceso
     renderRegistrar(group, registrarCurrentSessionToEdit, registrarCurrentPrefill);
+    if(_meta) restoreRegistrarInputs(_meta);
   }
 
   setTimeout(()=>{
@@ -10228,8 +10725,11 @@ function renderCalificaciones(group){
                 <div class="muted">${memberCount} evaluación(es) · ${gg.weightType === 'weighted' ? 'Pondera ' + gg.weightPercent + '%' : 'Promedio simple'}</div>
               </div>
               <div class="row" style="gap:6px;">
+                ${compactUiOn() ? `
                 <button class="btn btn-outline btn-sm" onclick="editGradeGroup('${gg.id}')">Editar</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteGradeGroup('${gg.id}')">Eliminar</button>
+                ${actMenuHtml([{ label:'Eliminar', onclick:`deleteGradeGroup('${gg.id}')`, danger:true }])}` : `
+                <button class="btn btn-outline btn-sm" onclick="editGradeGroup('${gg.id}')">Editar</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteGradeGroup('${gg.id}')">Eliminar</button>`}
               </div>
             </div>
           `;
@@ -10299,10 +10799,22 @@ function renderCalificaciones(group){
                 ${pendientes > 0 ? ` · <span style="color:var(--text-dim); font-weight:700;">⏳ ${pendientes} pendiente(s)</span>` : ''}`}
               </div>
             </div>
-            <div class="row" style="gap:6px;">
-              ${getEvalSortMode(group)==='personalizado' ? `
+            <div class="row${compactUiOn() ? ' eval-actions' : ''}" style="gap:6px;">
+              ${getEvalSortMode(group)==='personalizado' && !compactUiOn() ? `
                 <button class="btn btn-outline btn-sm" title="Subir" ${evIdx===0?'disabled style="opacity:0.35;"':''} onclick="moveEvaluation('${e.id}',-1)">▲</button>
                 <button class="btn btn-outline btn-sm" title="Bajar" ${evIdx===evaluations.length-1?'disabled style="opacity:0.35;"':''} onclick="moveEvaluation('${e.id}',1)">▼</button>` : ''}
+              ${compactUiOn() ? `
+              <button class="btn btn-accent btn-sm" onclick="openEvalScores('${e.id}')">Completar puntajes</button>
+              ${actMenuHtml([
+                ...(getEvalSortMode(group)==='personalizado' && evIdx > 0 ? [{ label:'▲ Subir', onclick:`moveEvaluation('${e.id}',-1)` }] : []),
+                ...(getEvalSortMode(group)==='personalizado' && evIdx < evaluations.length-1 ? [{ label:'▼ Bajar', onclick:`moveEvaluation('${e.id}',1)` }] : []),
+                { label:'📊 Análisis', onclick:`openEvalAnalysis('${e.id}')` },
+                { label:'🎯 Décimas', onclick:`openDecimasBulkForm('${e.id}')` },
+                ...(e.entregaLink ? [{ label:'⛓️‍💥 Desvincular', onclick:`unlinkEvaluationFromEntregas('${e.id}')` }] : []),
+                { label:'Editar', onclick:`editEvaluation('${e.id}')` },
+                '-',
+                { label:'Eliminar', onclick:`deleteEvaluation('${e.id}')`, danger:true },
+              ])}` : `
               <button class="btn btn-accent btn-sm" onclick="openEvalScores('${e.id}')">Completar puntajes</button>
               <button class="btn btn-outline btn-sm" onclick="openEvalAnalysis('${e.id}')">📊 Análisis</button>
               <button class="btn btn-outline btn-sm" onclick="openDecimasBulkForm('${e.id}')">🎯 Décimas</button>
@@ -10310,7 +10822,7 @@ function renderCalificaciones(group){
                 ? `<button class="btn btn-outline btn-sm" onclick="unlinkEvaluationFromEntregas('${e.id}')" title="Dejar de actualizar sola">⛓️‍💥 Desvincular</button>`
                 : ''}
               <button class="btn btn-outline btn-sm" onclick="editEvaluation('${e.id}')">Editar</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteEvaluation('${e.id}')">Eliminar</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteEvaluation('${e.id}')">Eliminar</button>`}
             </div>
           </div>
         `;}).join(''); })()
