@@ -630,7 +630,7 @@
   .divider{ border:none; border-top:1px solid var(--border); margin:16px 0; }
   .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   @media (max-width:640px){ .grid-2{ grid-template-columns:1fr; } }
-  .toast{
+  .toast{ z-index:1100;
     position:fixed;
     bottom:20px;
     left:50%;
@@ -11067,6 +11067,7 @@ function renderCalificaciones(group){
       <div class="flex-between">
         <h2 style="border:none; margin-bottom:0; padding-bottom:0;">Resumen de notas</h2>
         <div class="row" style="gap:6px;">
+          <button class="btn btn-accent btn-sm" onclick="openLirmiExport()" title="Completar la planilla de Lirmi con las notas de la app">⬆️ Pasar a Lirmi</button>
           <button class="btn btn-ink btn-sm" id="exportGradesBtn">⬇️ Excel (editable)</button>
           <button class="btn btn-outline btn-sm" onclick="exportCalificacionesToWord(getActiveGroup())">⬇️ Word</button>
         </div>
@@ -12892,6 +12893,472 @@ async function exportCalificacionesToWord(group){
   await buildAndDownloadDocx(body, `calificaciones_${safeFileName(group.name)}_${new Date().toISOString().slice(0,10)}.docx`);
   showToast('Calificaciones exportadas a Word');
 }
+
+/* ============ PASAR NOTAS A LIRMI ============
+   Lirmi permite "Importar plantilla": se descarga su planilla Excel (tabla principal del curso o la de cada
+   grupo de calificaciones), se completa y se sube. Al subirla, Lirmi REEMPLAZA todas las notas con las del archivo,
+   así que aquí se parte SIEMPRE de la planilla descargada de Lirmi (con sus notas actuales) y solo se escriben
+   las casillas de las columnas asignadas a una evaluación de la app. Lo demás queda tal cual.
+   - Columnas: fila 1, desde la D, con el número del instrumento (1, 2, 3…). Las columnas bloqueadas (promedio de
+     un grupo en Lirmi) no se tocan.
+   - Estudiantes: columna C, emparejados por nombre (sin importar orden de apellidos/nombres ni tildes).
+   - Las asignaciones (columna ↔ evaluación y estudiante ↔ estudiante) se recuerdan por curso. */
+let lirmiCtx = null; // { zip, sheetPath, doc, cols:[{letter,num,locked,filled}], rows:[{r,name,cells:{letter:val}}], target, fileName, emptyCols:[letter], manualChecks:Set }
+
+function lirmiNorm(n){ return normalizePersonName(n).replace(/[^a-zñ ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function lirmiMatchStudent(group, lirmiName){
+  const key = lirmiNorm(lirmiName);
+  const saved = group.lirmiStudentMap && group.lirmiStudentMap[key];
+  if(saved !== undefined){
+    if(saved === '' || group.students.some(s=> s.id === saved)) return saved;
+  }
+  const tk = new Set(key.split(' ').filter(Boolean));
+  let best = null, bestScore = 0, tie = false;
+  group.students.forEach(s=>{
+    const st = lirmiNorm(s.name).split(' ').filter(Boolean);
+    const shared = st.filter(t=> tk.has(t)).length;
+    const score = shared / Math.max(tk.size, st.length);
+    if(shared >= 2 && score > bestScore){ best = s.id; bestScore = score; tie = false; }
+    else if(shared >= 2 && score === bestScore){ tie = true; }
+  });
+  return (best && !tie) ? best : '';
+}
+function lirmiColLetterToNum(l){ let n = 0; for(const ch of l) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
+function lirmiNumToColLetter(n){ let s = ''; while(n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function lirmiFmt(v){ return (v === null || v === undefined || v === '') ? '' : Number(v).toFixed(1).replace('.', ','); }
+
+// Opciones que puede tomar una columna de Lirmi
+function lirmiOptions(group){
+  const opts = [];
+  getActiveEvaluations(group).forEach(e=>{
+    const gg = e.gradeGroupId ? (group.gradeGroups || []).find(g=> g.id === e.gradeGroupId) : null;
+    opts.push({ key: 'ev:' + e.id, label: e.name + (gg ? ' (' + gg.name + ')' : '') + (isActiveRemedial(e) ? ' · remedial' : ''), ev: e });
+  });
+  getActiveGradeGroups(group).forEach(gg=>{
+    opts.push({ key: 'gg:' + gg.id, label: 'Nota sumativa del grupo «' + gg.name + '»', gg });
+  });
+  return opts;
+}
+function lirmiValueFor(group, key, studentId){
+  if(!key || !studentId) return null;
+  if(key.startsWith('ev:')){
+    const e = (group.evaluations || []).find(x=> x.id === key.slice(3));
+    return e ? computeStudentEvalGrade(e, studentId) : null;
+  }
+  if(key.startsWith('gg:')){
+    const unit = getGradingUnits(group).find(u=> u.type === 'group' && u.gradeGroup.id === key.slice(3));
+    return unit ? computeUnitGrade(unit, studentId) : null;
+  }
+  return null;
+}
+function lirmiTargetKey(){ return lirmiCtx ? lirmiCtx.target : 'principal'; }
+function lirmiGetMap(group){
+  if(!group.lirmiMaps) group.lirmiMaps = {};
+  const k = lirmiTargetKey() + '|' + (state.activePeriodId || '');
+  if(!group.lirmiMaps[k]) group.lirmiMaps[k] = {};
+  return group.lirmiMaps[k];
+}
+// Asignación por defecto: columnas editables en orden ↔ evaluaciones en el orden de la app
+function lirmiDefaultMap(group){
+  const map = lirmiGetMap(group);
+  if(Object.keys(map).length) return;
+  const evals = getActiveEvaluations(group).filter(e=> !isActiveRemedial(e));
+  let candidates;
+  if(lirmiCtx.target === 'principal'){
+    candidates = evals.filter(e=> !e.gradeGroupId).map(e=> 'ev:' + e.id);
+  } else {
+    const ggId = lirmiCtx.target.slice(3);
+    candidates = evals.filter(e=> e.gradeGroupId === ggId).map(e=> 'ev:' + e.id);
+  }
+  lirmiCtx.cols.filter(c=> !c.locked).forEach((c, i)=>{ if(candidates[i]) map[c.num] = candidates[i]; });
+}
+
+function openLirmiExport(){
+  const group = getActiveGroup();
+  if(!group) return;
+  lirmiCtx = null;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'lirmiOverlay';
+  overlay.innerHTML = `<div class="modal-box app-font" style="max-width:860px;" id="lirmiBox"></div>`;
+  document.body.appendChild(overlay);
+  renderLirmiStep();
+}
+function closeLirmiExport(){
+  const o = document.getElementById('lirmiOverlay');
+  if(o) o.remove();
+  lirmiCtx = null;
+}
+
+function renderLirmiStep(){
+  const group = getActiveGroup();
+  const box = document.getElementById('lirmiBox');
+  if(!box || !group) return;
+  const ggs = getActiveGradeGroups(group);
+  const head = `<button class="modal-close" onclick="closeLirmiExport()">✕</button>
+    <h2 style="border:none; padding-bottom:0;">⬆️ Pasar notas a Lirmi · ${escapeHtml(group.name)}</h2>`;
+  if(!lirmiCtx){
+    box.innerHTML = `${head}
+      <ol style="margin:10px 0 12px 18px; line-height:1.55; font-size:0.92rem;">
+        <li>En Lirmi abre <strong>Calificaciones</strong> del curso, o el <strong>grupo de calificaciones</strong> que vas a completar.</li>
+        <li>Toca <strong>Importar plantilla</strong> → <strong>Descarga la plantilla</strong>.</li>
+        <li>Elige aquí ese archivo. La app pone tus notas en las columnas que correspondan y conserva las que ya están en Lirmi.</li>
+        <li>Descarga la planilla completada y súbela en Lirmi con <strong>Importar plantilla</strong> → <strong>Subir plantilla</strong>.</li>
+      </ol>
+      <label>Planilla descargada de Lirmi (.xlsx)</label>
+      <input type="file" id="lirmiFile" accept=".xlsx">
+      <label style="margin-top:10px;">Esta planilla es de</label>
+      <select id="lirmiTarget">
+        <option value="auto">Detectar automáticamente</option>
+        <option value="principal">La tabla principal del curso</option>
+        ${ggs.map(gg=> `<option value="gg:${gg.id}">El grupo de calificaciones «${escapeHtml(gg.name)}»</option>`).join('')}
+      </select>
+      <div class="row" style="margin-top:14px; gap:8px;">
+        <button class="btn btn-accent" onclick="lirmiLoadFile()">Continuar</button>
+        <button class="btn btn-outline" onclick="lirmiManualWithoutFile()">📝 Lista para ingresar a mano (sin planilla)</button>
+      </div>`;
+    return;
+  }
+  if(lirmiCtx.manualOnly) return renderLirmiManual();
+  if(lirmiCtx.view === 'manual') return renderLirmiManual();
+
+  const map = lirmiGetMap(group);
+  const opts = lirmiOptions(group);
+  const keepLirmi = !!lirmiCtx.keepLirmi;
+  // Vista previa
+  let nuevos = 0, cambios = 0, iguales = 0, sinNota = 0;
+  const mappedCols = lirmiCtx.cols.filter(c=> !c.locked && map[c.num]);
+  const extraCols = (lirmiCtx.newCols || []);
+  const allCols = mappedCols.concat(extraCols);
+  const preview = lirmiCtx.rows.map(row=>{
+    const sid = lirmiMatchStudent(group, row.name);
+    const cells = allCols.map(c=>{
+      const key = c.isNew ? c.key : map[c.num];
+      const app = sid ? lirmiValueFor(group, key, sid) : null;
+      const cur = c.isNew ? null : row.cells[c.letter];
+      const curN = (cur === undefined || cur === null || cur === '') ? null : Number(String(cur).replace(',', '.'));
+      let cls = '', txt = lirmiFmt(curN), title = '';
+      if(app === null){ if(curN === null) sinNota++; cls = 'keep'; title = 'Sin nota en la app: queda lo que tiene Lirmi'; }
+      else if(curN === null){ nuevos++; cls = 'new'; txt = lirmiFmt(app); title = 'Nota nueva'; }
+      else if(Math.abs(curN - app) < 0.05){ iguales++; cls = 'same'; txt = lirmiFmt(app); }
+      else { cambios++; cls = keepLirmi ? 'keep' : 'chg'; txt = keepLirmi ? lirmiFmt(curN) : lirmiFmt(app); title = `Lirmi tiene ${lirmiFmt(curN)} y la app ${lirmiFmt(app)}`; }
+      return { cls, txt, title };
+    });
+    return { row, sid, cells };
+  });
+  const unmatched = preview.filter(p=> !p.sid).length;
+  const usedKeys = new Set(Object.values(map).concat(extraCols.map(c=> c.key)));
+  const pendingEvals = opts.filter(o=> o.ev && !usedKeys.has(o.key) && !isActiveRemedial(o.ev) &&
+    (lirmiCtx.target === 'principal' ? !o.ev.gradeGroupId : o.ev.gradeGroupId === lirmiCtx.target.slice(3)));
+  const targetGG = lirmiCtx.target.startsWith('gg:') ? (group.gradeGroups || []).find(g=> g.id === lirmiCtx.target.slice(3)) : null;
+  const ggDec = targetGG && targetGG.decimasAplicadas && Object.values(targetGG.decimasAplicadas).some(v=> v);
+  const cellStyle = { new:'background:var(--success-light); color:var(--success); font-weight:700;', chg:'background:#fff3e0; color:#b45309; font-weight:700;', same:'', keep:'color:var(--text-dim);' };
+
+  box.innerHTML = `${head}
+    <p class="muted" style="margin:6px 0 10px;">Planilla: <strong>${escapeHtml(lirmiCtx.fileName)}</strong> · ${lirmiCtx.target === 'principal' ? 'tabla principal' : 'grupo «' + escapeHtml(targetGG ? targetGG.name : '') + '»'} · ${lirmiCtx.rows.length} estudiantes
+      · <a href="#" onclick="lirmiCtx=null; renderLirmiStep(); return false;">cambiar archivo</a></p>
+
+    <p style="font-weight:700; margin:10px 0 4px;">I. Columnas de Lirmi → evaluación de la app</p>
+    <table class="stk-table" style="font-size:0.88rem;">
+      <thead><tr><th>Lirmi</th><th>Notas que ya tiene</th><th>Se completa con</th></tr></thead>
+      <tbody>
+        ${lirmiCtx.cols.map(c=> `<tr>
+          <td><strong>N${c.num}</strong></td>
+          <td>${c.filled} de ${lirmiCtx.rows.length}</td>
+          <td>${c.locked ? '<span class="muted">🔒 Promedio de un grupo en Lirmi (no se toca)</span>' : `
+            <select onchange="lirmiSetCol(${c.num}, this.value)" style="margin:0;">
+              <option value="">— No tocar —</option>
+              ${opts.map(o=> `<option value="${o.key}" ${map[c.num] === o.key ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+            </select>`}</td></tr>`).join('')}
+        ${extraCols.map(c=> `<tr><td><strong>N${c.num}</strong> <span class="muted">(nueva)</span></td><td>—</td>
+          <td>${escapeHtml((opts.find(o=> o.key === c.key) || {}).label || '')} <button class="btn btn-outline btn-sm" onclick="lirmiRemoveNewCol('${c.key}')">Quitar</button></td></tr>`).join('')}
+      </tbody>
+    </table>
+    ${pendingEvals.length ? `<p class="muted" style="margin:8px 0 4px; font-size:0.86rem;">Evaluaciones de la app que aún no están en esta planilla (Lirmi las crea como notas parciales y después puedes editarlas):</p>
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev.name)} como columna nueva</button>`).join('')}</div>` : ''}
+    ${ggDec ? `<p style="margin:8px 0; font-size:0.86rem; color:var(--danger);">⚠️ En la app, este grupo tiene décimas aplicadas a su nota sumativa. Lirmi calcula su propio promedio con las notas individuales, así que esas décimas no pasan. Agrégalas en Lirmi.</p>` : ''}
+
+    <p style="font-weight:700; margin:14px 0 4px;">II. Si Lirmi ya tiene una nota distinta a la de la app</p>
+    <select onchange="lirmiCtx.keepLirmi = this.value === '1'; renderLirmiStep();">
+      <option value="0" ${!keepLirmi ? 'selected' : ''}>Usar la nota de la app</option>
+      <option value="1" ${keepLirmi ? 'selected' : ''}>Mantener la nota de Lirmi</option>
+    </select>
+
+    <p style="font-weight:700; margin:14px 0 4px;">III. Vista previa (orden de Lirmi)</p>
+    <p class="muted" style="font-size:0.84rem; margin:0 0 6px;">
+      <span style="${cellStyle.new} padding:1px 6px; border-radius:6px;">${nuevos} nueva(s)</span>
+      <span style="${cellStyle.chg} padding:1px 6px; border-radius:6px;">${cambios} distinta(s)</span>
+      · ${iguales} igual(es) · ${sinNota} sin nota
+      ${unmatched ? ` · <span style="color:var(--danger); font-weight:700;">${unmatched} estudiante(s) sin emparejar</span>` : ''}</p>
+    <div class="stk-scroll">
+    <table class="stk-table" style="font-size:0.86rem;">
+      <thead><tr><th>Lirmi</th><th>Estudiante de la app</th>${allCols.map(c=> `<th>N${c.num}</th>`).join('')}</tr></thead>
+      <tbody>${preview.map((p, i)=> `<tr>
+        <td style="white-space:nowrap;">${escapeHtml(p.row.name)}</td>
+        <td><select onchange="lirmiSetStudent(${i}, this.value)" style="margin:0; ${p.sid ? '' : 'border-color:var(--danger);'}">
+          <option value="">— Ninguno (no tocar) —</option>
+          ${group.students.map(s=> `<option value="${s.id}" ${p.sid === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+        </select></td>
+        ${p.cells.map(c=> `<td style="${cellStyle[c.cls]}" title="${escapeHtml(c.title)}">${c.txt || '-'}</td>`).join('')}
+      </tr>`).join('')}</tbody>
+    </table>
+    </div>
+
+    <div class="row" style="margin-top:14px; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-accent" onclick="lirmiDownload()">⬇️ Descargar planilla lista para Lirmi</button>
+      <button class="btn btn-outline" onclick="lirmiCtx.view='manual'; renderLirmiStep();">📝 Lista para ingresar a mano</button>
+    </div>
+    <p class="muted" style="font-size:0.8rem; margin-top:8px;">Al subir la planilla, Lirmi reemplaza las notas con las del archivo. Por eso la app solo cambia las casillas en verde o naranjo y deja el resto como venía de Lirmi.</p>`;
+}
+
+function lirmiSetCol(num, key){
+  const group = getActiveGroup();
+  const map = lirmiGetMap(group);
+  if(key) map[num] = key; else delete map[num];
+  saveState();
+  renderLirmiStep();
+}
+function lirmiSetStudent(i, sid){
+  const group = getActiveGroup();
+  if(!group.lirmiStudentMap) group.lirmiStudentMap = {};
+  group.lirmiStudentMap[lirmiNorm(lirmiCtx.rows[i].name)] = sid;
+  saveState();
+  renderLirmiStep();
+}
+function lirmiAddNewCol(key){
+  if(!lirmiCtx.newCols) lirmiCtx.newCols = [];
+  const maxNum = Math.max(0, ...lirmiCtx.cols.map(c=> c.num), ...lirmiCtx.newCols.map(c=> c.num));
+  const letter = lirmiCtx.emptyCols[lirmiCtx.newCols.length];
+  if(!letter){ showToast('La planilla no tiene más columnas libres'); return; }
+  lirmiCtx.newCols.push({ isNew:true, key, num: maxNum + 1, letter });
+  renderLirmiStep();
+}
+function lirmiRemoveNewCol(key){
+  lirmiCtx.newCols = (lirmiCtx.newCols || []).filter(c=> c.key !== key);
+  // Renumerar y reasignar columnas libres para que queden consecutivas
+  const base = Math.max(0, ...lirmiCtx.cols.map(c=> c.num));
+  lirmiCtx.newCols.forEach((c, i)=>{ c.num = base + 1 + i; c.letter = lirmiCtx.emptyCols[i]; });
+  renderLirmiStep();
+}
+
+async function lirmiLoadFile(){
+  const input = document.getElementById('lirmiFile');
+  const file = input && input.files && input.files[0];
+  if(!file){ showToast('Elige la planilla descargada de Lirmi'); return; }
+  if(typeof JSZip === 'undefined'){ showToast('Se necesita conexión a internet para leer la planilla.'); return; }
+  const targetSel = document.getElementById('lirmiTarget').value;
+  try{
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const P = new DOMParser();
+    const wb = P.parseFromString(await zip.file('xl/workbook.xml').async('string'), 'application/xml');
+    const rels = P.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'), 'application/xml');
+    const sheetEl = [...wb.getElementsByTagName('sheet')].find(s=> /calificaciones/i.test(s.getAttribute('name'))) || wb.getElementsByTagName('sheet')[0];
+    const rid = sheetEl.getAttribute('r:id') || sheetEl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    const rel = [...rels.getElementsByTagName('Relationship')].find(r=> r.getAttribute('Id') === rid);
+    let target = rel.getAttribute('Target').replace(/^\/?xl\//, '').replace(/^\//, '');
+    const sheetPath = 'xl/' + target;
+    const doc = P.parseFromString(await zip.file(sheetPath).async('string'), 'application/xml');
+    const sstFile = zip.file('xl/sharedStrings.xml');
+    const sst = sstFile ? [...P.parseFromString(await sstFile.async('string'), 'application/xml').getElementsByTagName('si')].map(si=> si.textContent) : [];
+    // Estilos bloqueados: Excel bloquea por defecto salvo protection locked="false|0"
+    const stylesFile = zip.file('xl/styles.xml');
+    const lockedXf = [];
+    if(stylesFile){
+      const st = P.parseFromString(await stylesFile.async('string'), 'application/xml');
+      const cellXfs = st.getElementsByTagName('cellXfs')[0];
+      [...(cellXfs ? cellXfs.getElementsByTagName('xf') : [])].forEach((xf, i)=>{
+        const pr = xf.getElementsByTagName('protection')[0];
+        const l = pr ? pr.getAttribute('locked') : null;
+        lockedXf[i] = !(l === 'false' || l === '0');
+      });
+    }
+    const sheetProtected = doc.getElementsByTagName('sheetProtection').length > 0;
+    const cellVal = c=>{
+      const t = c.getAttribute('t');
+      if(t === 'inlineStr') return c.textContent;
+      const v = c.getElementsByTagName('v')[0];
+      if(!v) return '';
+      return t === 's' ? (sst[+v.textContent] || '') : v.textContent;
+    };
+    const rowEls = [...doc.getElementsByTagName('row')];
+    if(!rowEls.length) throw new Error('Planilla vacía');
+    const headerCells = [...rowEls[0].getElementsByTagName('c')];
+    const nameHeader = headerCells.find(c=> /estudiante/i.test(cellVal(c)));
+    const nameLetter = nameHeader ? nameHeader.getAttribute('r').replace(/\d+/g, '') : 'C';
+    const firstGradeColNum = lirmiColLetterToNum(nameLetter) + 1;
+    const cols = [], emptyCols = [];
+    headerCells.forEach(c=>{
+      const letter = c.getAttribute('r').replace(/\d+/g, '');
+      if(lirmiColLetterToNum(letter) < firstGradeColNum) return;
+      const v = String(cellVal(c)).trim();
+      if(/^\d+$/.test(v)) cols.push({ letter, num: Number(v), locked:false, filled:0 });
+      else if(v === '') emptyCols.push(letter);
+    });
+    // Comentarios de Lirmi en columnas bloqueadas ("Edicion bloqueada…")
+    const commentLetters = new Set();
+    for(const path of Object.keys(zip.files).filter(p=> /^xl\/comments\d*\.xml$/.test(p))){
+      const cd = P.parseFromString(await zip.file(path).async('string'), 'application/xml');
+      [...cd.getElementsByTagName('comment')].forEach(cm=>{ if(/bloquead/i.test(cm.textContent)) commentLetters.add(cm.getAttribute('ref').replace(/\d+/g, '')); });
+    }
+    const rows = [];
+    rowEls.slice(1).forEach(r=>{
+      const cells = {}; let name = '';
+      [...r.getElementsByTagName('c')].forEach(c=>{
+        const letter = c.getAttribute('r').replace(/\d+/g, '');
+        if(letter === nameLetter) name = String(cellVal(c)).trim();
+        const col = cols.find(x=> x.letter === letter);
+        if(col){
+          const v = cellVal(c);
+          cells[letter] = v;
+          if(v !== '') col.filled++;
+          if(sheetProtected && lockedXf[Number(c.getAttribute('s') || 0)]) col.locked = true;
+        }
+      });
+      if(name) rows.push({ r: Number(r.getAttribute('r')), name, cells });
+    });
+    cols.forEach(c=>{ if(commentLetters.has(c.letter)) c.locked = true; });
+    // Columnas libres para instrumentos nuevos: las vacías de la cabecera o, si no existen, las siguientes a la última
+    if(!emptyCols.length){
+      const last = Math.max(firstGradeColNum - 1, ...cols.map(c=> lirmiColLetterToNum(c.letter)));
+      for(let i = 1; i <= 10; i++) emptyCols.push(lirmiNumToColLetter(last + i));
+    }
+    if(!rows.length || !cols.length) throw new Error('No parece una planilla de calificaciones de Lirmi');
+    let tgt = targetSel;
+    if(tgt === 'auto') tgt = 'principal';
+    lirmiCtx = { zip, sheetPath, doc, cols, rows, target: tgt, fileName: file.name, emptyCols, newCols: [], keepLirmi:false, manualChecks: new Set() };
+    if(targetSel === 'auto' && !cols.some(c=> c.locked) && getActiveGradeGroups(getActiveGroup()).length){
+      showToast('Si esta planilla es de un grupo de calificaciones, elígelo en "Esta planilla es de" para que se emparejen bien las columnas.');
+    }
+    lirmiDefaultMap(getActiveGroup());
+    renderLirmiStep();
+  }catch(err){
+    console.error(err);
+    showToast('No se pudo leer la planilla: ' + (err && err.message ? err.message : err));
+  }
+}
+
+async function lirmiDownload(){
+  const group = getActiveGroup();
+  if(!lirmiCtx || !group) return;
+  const map = lirmiGetMap(group);
+  const doc = lirmiCtx.doc.cloneNode(true);
+  const ns = doc.documentElement.namespaceURI;
+  const rowEls = [...doc.getElementsByTagName('row')];
+  const rowByNum = new Map(rowEls.map(r=> [Number(r.getAttribute('r')), r]));
+  const getCell = (rowNum, letter)=>{
+    let row = rowByNum.get(rowNum);
+    if(!row) return null;
+    const ref = letter + rowNum;
+    let c = [...row.getElementsByTagName('c')].find(x=> x.getAttribute('r') === ref);
+    if(!c){
+      c = doc.createElementNS(ns, 'c');
+      c.setAttribute('r', ref);
+      // estilo editable de una celda vecina de la misma fila, si existe
+      const sib = [...row.getElementsByTagName('c')].find(x=> lirmiColLetterToNum(x.getAttribute('r').replace(/\d+/g,'')) > 3);
+      if(sib && sib.getAttribute('s')) c.setAttribute('s', sib.getAttribute('s'));
+      const after = [...row.getElementsByTagName('c')].find(x=> lirmiColLetterToNum(x.getAttribute('r').replace(/\d+/g,'')) > lirmiColLetterToNum(letter));
+      row.insertBefore(c, after || null);
+    }
+    return c;
+  };
+  const setNum = (c, n)=>{
+    [...c.childNodes].forEach(ch=> c.removeChild(ch));
+    c.removeAttribute('t');
+    const v = doc.createElementNS(ns, 'v');
+    v.textContent = String(n);
+    c.appendChild(v);
+  };
+  let escritas = 0;
+  const writeCols = lirmiCtx.cols.filter(c=> !c.locked && map[c.num]).map(c=> ({ letter:c.letter, key:map[c.num], isNew:false }))
+    .concat((lirmiCtx.newCols || []).map(c=> ({ letter:c.letter, key:c.key, isNew:true, num:c.num })));
+  writeCols.filter(c=> c.isNew).forEach(c=>{ const h = getCell(1, c.letter); if(h) setNum(h, c.num); });
+  lirmiCtx.rows.forEach(row=>{
+    const sid = lirmiMatchStudent(group, row.name);
+    if(!sid) return;
+    writeCols.forEach(col=>{
+      const app = lirmiValueFor(group, col.key, sid);
+      if(app === null) return;
+      const cur = col.isNew ? '' : row.cells[col.letter];
+      if(lirmiCtx.keepLirmi && cur !== undefined && cur !== null && cur !== '') return;
+      const c = getCell(row.r, col.letter);
+      if(c){ setNum(c, Math.round(app * 10) / 10); escritas++; }
+    });
+  });
+  // Recordar emparejamientos automáticos de estudiantes
+  if(!group.lirmiStudentMap) group.lirmiStudentMap = {};
+  lirmiCtx.rows.forEach(row=>{
+    const k = lirmiNorm(row.name);
+    if(group.lirmiStudentMap[k] === undefined){ const sid = lirmiMatchStudent(group, row.name); if(sid) group.lirmiStudentMap[k] = sid; }
+  });
+  saveState();
+  lirmiCtx.zip.file(lirmiCtx.sheetPath, new XMLSerializer().serializeToString(doc));
+  const blob = await lirmiCtx.zip.generateAsync({ type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  // Dejar el zip original sin los cambios, por si se vuelve a descargar con otra asignación
+  lirmiCtx.zip.file(lirmiCtx.sheetPath, new XMLSerializer().serializeToString(lirmiCtx.doc));
+  const base = lirmiCtx.fileName.replace(/\.xlsx$/i, '');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${base}_completada.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(a.href), 4000);
+  showToast(`Planilla lista: ${escritas} nota(s) escritas. Súbela en Lirmi con Importar plantilla → Subir plantilla.`);
+}
+
+/* ---- Lista para ingresar a mano: orden de Lirmi (si hay planilla) o alfabético, con check por estudiante ---- */
+function lirmiManualWithoutFile(){
+  const sel = document.getElementById('lirmiTarget');
+  lirmiCtx = { manualOnly:true, target: sel && sel.value !== 'auto' ? sel.value : 'principal', manualChecks: new Set(), manualKeys: [] };
+  const group = getActiveGroup();
+  const opts = lirmiOptions(group).filter(o=> o.ev && !isActiveRemedial(o.ev));
+  lirmiCtx.manualKeys = opts.length ? [opts[0].key] : [];
+  renderLirmiStep();
+}
+function renderLirmiManual(){
+  const group = getActiveGroup();
+  const box = document.getElementById('lirmiBox');
+  const head = `<button class="modal-close" onclick="closeLirmiExport()">✕</button>
+    <h2 style="border:none; padding-bottom:0;">📝 Ingresar a mano en Lirmi · ${escapeHtml(group.name)}</h2>`;
+  let cols, rows;
+  if(lirmiCtx.manualOnly){
+    const opts = lirmiOptions(group);
+    cols = lirmiCtx.manualKeys.map(k=> ({ key:k, label: (opts.find(o=> o.key === k) || {}).label || '' }));
+    rows = group.students.slice().sort((a,b)=> lirmiNorm(a.name).localeCompare(lirmiNorm(b.name))).map(s=> ({ name:s.name, sid:s.id }));
+  } else {
+    const map = lirmiGetMap(group);
+    cols = lirmiCtx.cols.filter(c=> !c.locked && map[c.num]).map(c=> ({ key: map[c.num], label: 'N' + c.num }))
+      .concat((lirmiCtx.newCols || []).map(c=> ({ key:c.key, label:'N' + c.num + ' (nueva)' })));
+    rows = lirmiCtx.rows.map(r=> ({ name:r.name, sid: lirmiMatchStudent(group, r.name) }));
+  }
+  const done = lirmiCtx.manualChecks;
+  const opts = lirmiOptions(group);
+  box.innerHTML = `${head}
+    ${lirmiCtx.manualOnly ? `<p class="muted" style="font-size:0.85rem; margin:6px 0;">Orden alfabético de la app. Si cargas la planilla de Lirmi, la lista queda exactamente en el orden de Lirmi.</p>
+      <label>Evaluación(es) a mostrar</label>
+      <select multiple size="4" onchange="lirmiCtx.manualKeys=[...this.selectedOptions].map(o=>o.value); renderLirmiStep();">
+        ${opts.map(o=> `<option value="${o.key}" ${lirmiCtx.manualKeys.includes(o.key) ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+      </select>` : `<p class="muted" style="font-size:0.85rem; margin:6px 0;">Mismo orden que en Lirmi. Toca una fila cuando hayas escrito sus notas para marcarla.
+      <a href="#" onclick="lirmiCtx.view=''; renderLirmiStep(); return false;">← volver</a></p>
+      <p class="muted" style="font-size:0.8rem;">${cols.map(c=> `<strong>${escapeHtml(c.label)}</strong> = ${escapeHtml((opts.find(o=> o.key === c.key) || {}).label || '')}`).join(' · ')}</p>`}
+    <p style="margin:8px 0; font-weight:700;">${done.size} de ${rows.length} listos</p>
+    <table class="stk-table" style="font-size:1rem;">
+      <thead><tr><th>✓</th><th>N°</th><th>Estudiante</th>${cols.map(c=> `<th>${escapeHtml(lirmiCtx.manualOnly ? c.label : c.label)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r, i)=> {
+        const ok = done.has(i);
+        return `<tr onclick="lirmiToggleManual(${i})" style="cursor:pointer; ${ok ? 'opacity:0.45; text-decoration:line-through;' : ''}">
+          <td>${ok ? '✅' : '⬜'}</td><td>${i + 1}</td><td>${escapeHtml(r.name)}</td>
+          ${cols.map(c=> { const v = r.sid ? lirmiValueFor(group, c.key, r.sid) : null; return `<td style="font-size:1.15rem; font-weight:800; ${v !== null && v < 4 ? 'color:var(--danger);' : ''}">${v !== null ? lirmiFmt(v) : '-'}</td>`; }).join('')}
+        </tr>`; }).join('')}</tbody>
+    </table>
+    <div class="row" style="margin-top:12px; gap:8px;">
+      <button class="btn btn-outline btn-sm" onclick="lirmiCtx.manualChecks.clear(); renderLirmiStep();">Desmarcar todo</button>
+      ${lirmiCtx.manualOnly ? `<button class="btn btn-outline btn-sm" onclick="lirmiCtx=null; renderLirmiStep();">← Cargar planilla de Lirmi</button>` : ''}
+    </div>`;
+}
+function lirmiToggleManual(i){
+  if(lirmiCtx.manualChecks.has(i)) lirmiCtx.manualChecks.delete(i); else lirmiCtx.manualChecks.add(i);
+  renderLirmiStep();
+}
+
 
 /* ============ EXPORTAR A EXCEL (.xlsx con formato, con respaldo CSV sin conexión) ============ */
 function csvEscape(val){
