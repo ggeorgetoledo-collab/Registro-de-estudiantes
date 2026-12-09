@@ -2507,7 +2507,7 @@ function convertProcessToGrade(){
         <option value="weighted">Ponderada (%)</option>
       </select>
       <div id="convFormWeightWrap" style="display:none; margin-top:10px;">
-        <label>% que pondera en la nota final</label>
+        <label>% que pondera en el promedio final</label>
         <input type="number" id="convFormWeightPercent" min="1" max="100" value="20">
       </div>
       <div class="row" style="margin-top:14px;">
@@ -3374,8 +3374,7 @@ function openStudentDetail(studentId){
           return `<div class="stat-row"><span>${escapeHtml(e.name)}${decimasEnEsta ? ` <span class="muted" style="font-size:0.74rem;">(+${decimasEnEsta} déc.)</span>` : ''}${remTxt ? ` <span class="muted" style="font-size:0.74rem;">${escapeHtml(remTxt)}</span>` : ''}</span>${e.entregaLink ? entregaGradeButtonHtml(e, studentId, nota, 'font-weight:800;' + (nota!==null && nota<4 ? 'color:var(--danger);' : '')) : `<strong style="${nota!==null && nota<4 ? 'color:var(--danger);' : ''}">${nota !== null ? nota.toFixed(1) : '-'}</strong>`}</div>`;
         }).join('')
       }
-      <div class="stat-row"><span>Promedio simple</span><strong>${gradeResult.promedioSimple !== null ? gradeResult.promedioSimple.toFixed(1) : '-'}</strong></div>
-      <div class="stat-row"><span>Nota final</span><strong style="color:var(--primary); font-size:1.1rem;">${gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'}</strong></div>
+      <div class="stat-row"><span title="Promedio de las notas sumativas (cada grupo de notas cuenta como una sola nota), ponderado si corresponde">Promedio final</span><strong style="color:var(--primary); font-size:1.1rem;">${gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'}</strong></div>
       <hr class="divider">
       <p class="muted" style="margin-bottom:4px; font-weight:600;">Entregas</p>
       <div class="stat-row"><span>En plazo</span><strong style="color:${ENTREGA_ESTADOS.en_plazo.color.text};">${entregaStats.en_plazo}</strong></div>
@@ -8476,7 +8475,7 @@ function buildPortalPayload(group, s){
     generado: new Date().toISOString(),
     asistencia: { presentes: stats.presentCount, ausentes: stats.absentCount, logro: stats.percent, obtenido: stats.obtained, maximo: stats.maxPossible },
     clases,
-    notas: { lista: evaluaciones, unidades, final: grade.finalGrade, promedio: grade.promedioSimple },
+    notas: { lista: evaluaciones, unidades, final: grade.finalGrade },
     decimas: {
       total: computeStudentDecimasTotal(group, sid), aplicadas: computeStudentDecimasApplied(group, sid),
       disponibles: computeStudentDecimasAvailable(group, sid), movs: decimasMovs,
@@ -10143,7 +10142,7 @@ function openEntregasToGradeForm(processId){
         <option value="weighted">Ponderada (%)</option>
       </select>
       <div id="entGradeWeightWrap" style="display:none; margin-top:10px;">
-        <label>% que pondera en la nota final</label>
+        <label>% que pondera en el promedio final</label>
         <input type="number" id="entGradeWeightPercent" min="1" max="100" value="20">
       </div>
       <div class="row" style="margin-top:14px;">
@@ -10859,7 +10858,7 @@ function renderCalificaciones(group){
       ${calFormTab === 'grupo' ? `
       <hr class="divider">
       <h2>Grupos de notas (para notas sumativas)</h2>
-      <p class="muted">Agrupa varias evaluaciones para que su promedio forme una sola "nota sumativa" dentro de la nota final. Cada grupo tiene su propio color.</p>
+      <p class="muted">Agrupa varias evaluaciones para que su promedio forme una sola "nota sumativa" dentro del promedio final. Cada grupo tiene su propio color.</p>
       <div class="grid-2">
         <div>
           <label>Nombre del grupo</label>
@@ -10874,7 +10873,7 @@ function renderCalificaciones(group){
         </div>
       </div>
       <div id="ggWeightPercentWrap" style="display:none; margin-top:10px;">
-        <label>% que pondera en la nota final</label>
+        <label>% que pondera en el promedio final</label>
         <input type="number" id="ggWeightPercent" min="1" max="100" value="20">
       </div>
       <div class="row" style="margin-top:12px;">
@@ -10934,7 +10933,7 @@ function renderCalificaciones(group){
             </select>
           </div>
           <div id="evalWeightPercentWrap" style="display:none;">
-            <label>% que pondera en la nota final</label>
+            <label>% que pondera en el promedio final</label>
             <input type="number" id="evalWeightPercent" min="1" max="100" value="20">
           </div>
         </div>
@@ -11080,7 +11079,7 @@ function renderCalificaciones(group){
           else if(g.finalGrade < 4) finalReprobados++;
         });
         return `<p class="muted" style="margin-top:4px;">
-          Según nota final:
+          Según promedio final:
           ${finalReprobados > 0 ? `<span style="color:var(--danger); font-weight:700;">🔴 ${finalReprobados} reprobado(s)</span>` : '<span style="color:var(--success);">✅ Sin reprobados</span>'}
           ${finalPendientes > 0 ? ` · <span style="color:var(--text-dim); font-weight:700;">⏳ ${finalPendientes} pendiente(s)</span>` : ''}
         </p>`;
@@ -11100,8 +11099,7 @@ function renderCalificaciones(group){
               const isCollapsed = collapsedGradeGroups.has(gg.id);
               return `<th style="background:${color.bg}; color:${color.text}; cursor:pointer;" onclick="toggleGradeGroupCollapse('${gg.id}')" title="${isCollapsed ? 'Mostrar evaluaciones del grupo' : 'Ocultar evaluaciones del grupo'}">${isCollapsed ? '▸' : '▾'} ${escapeHtml(gg.name)} (sumativa)</th>`;
             }).join('')}
-            <th>Promedio simple</th>
-            <th>Nota final</th>
+            <th title="Promedio de las notas sumativas: cada evaluación suelta y cada grupo de notas cuentan como una nota (ponderadas si corresponde)">Promedio final</th>
           </tr>
         </thead>
         <tbody>
@@ -11124,7 +11122,6 @@ function renderCalificaciones(group){
                   const decG = (u.gradeGroup.decimasAplicadas && u.gradeGroup.decimasAplicadas[s.id]) || 0;
                   return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;">${nota !== null ? nota.toFixed(1) : '-'}${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
                 }).join('')}
-                <td>${result.promedioSimple !== null ? result.promedioSimple.toFixed(1) : '-'}</td>
                 <td class="avg-badge" style="${result.finalGrade !== null && result.finalGrade < 4 ? 'background:var(--danger-light); color:var(--danger);' : ''}">${result.finalGrade !== null ? result.finalGrade.toFixed(1) : '-'}</td>
               </tr>
             `;
@@ -11243,7 +11240,7 @@ function openGradeGroupForm(id){
         <option value="weighted" ${gg.weightType==='weighted'?'selected':''}>Ponderada (%)</option>
       </select>
       <div id="ggFormWeightWrap" style="display:${gg.weightType==='weighted'?'block':'none'}; margin-top:10px;">
-        <label>% que pondera en la nota final</label>
+        <label>% que pondera en el promedio final</label>
         <input type="number" id="ggFormWeightPercent" min="1" max="100" value="${gg.weightPercent || 20}">
       </div>
       <div class="row" style="margin-top:14px;">
@@ -11372,7 +11369,7 @@ function openEvaluationForm(id){
             </select>
           </div>
           <div id="evFormWeightPercentWrap" style="display:${ev.weightType==='weighted'?'block':'none'};">
-            <label>% que pondera en la nota final</label>
+            <label>% que pondera en el promedio final</label>
             <input type="number" id="evFormWeightPercent" min="1" max="100" value="${ev.weightPercent || 20}">
           </div>
         </div>
@@ -12702,7 +12699,6 @@ function addCalificacionesSheet(workbook, group){
     .filter(g=> g.memberBlocks.length > 0)
     .map(g=>{ const c = col; col++; return { ...g, col: c }; });
 
-  const promedioCol = col; col++;
   const finalCol = col; col++;
 
   ws.mergeCells(1,1,2,1);
@@ -12747,16 +12743,9 @@ function addCalificacionesSheet(workbook, group){
     cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FF'+bgHex} };
   });
 
-  ws.mergeCells(1, promedioCol, 2, promedioCol);
-  const promHeader = ws.getCell(1, promedioCol);
-  promHeader.value = 'Promedio simple';
-  promHeader.font = { bold:true, color:{argb:'FFFFFFFF'} };
-  promHeader.alignment = { vertical:'middle', horizontal:'center', wrapText:true };
-  promHeader.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FF2B2A3D'} };
-
   ws.mergeCells(1, finalCol, 2, finalCol);
   const finalHeader = ws.getCell(1, finalCol);
-  finalHeader.value = 'Nota final';
+  finalHeader.value = 'Promedio final';
   finalHeader.font = { bold:true, color:{argb:'FFFFFFFF'} };
   finalHeader.alignment = { vertical:'middle', horizontal:'center', wrapText:true };
   finalHeader.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FF2B2A3D'} };
@@ -12829,13 +12818,7 @@ function addCalificacionesSheet(workbook, group){
       units.push({ ref: colLetter(g.col) + rowNum, weighted: g.gg.weightType === 'weighted', weightPercent: g.gg.weightPercent || 0 });
     });
 
-    // Promedio simple: promedio de TODAS las notas individuales (no de las unidades), igual que en la app
-    const allNotaRefs = blocks.filter(b=> !b.isRem).map(b=> refOf(b.ev));
-    const promCell = ws.getCell(rowNum, promedioCol);
-    promCell.value = { formula: `IFERROR(ROUND(AVERAGE(${allNotaRefs.join(',')}),1),"")` };
-    promCell.alignment = { horizontal:'center', vertical:'middle' };
-
-    // Nota final: pondera las unidades (evaluaciones sueltas ponderadas + grupos ponderados),
+    // Promedio final: pondera las unidades (evaluaciones sueltas ponderadas + grupos ponderados),
     // reparte el % restante entre las unidades de "promedio simple" (sueltas o grupos)
     const weightedUnits = units.filter(u=>u.weighted);
     const simpleUnits = units.filter(u=>!u.weighted);
@@ -12898,12 +12881,12 @@ async function exportCalificacionesToWord(group){
 
   body += wordHeading('Resumen final', 24);
   body += wordTable(
-    ['Estudiante','Promedio simple','Nota final'],
+    ['Estudiante','Promedio final'],
     group.students.map(s=>{
       const g = computeStudentFinalGrade(group, s.id);
-      return [s.name, g.promedioSimple !== null ? g.promedioSimple.toFixed(1) : '-', g.finalGrade !== null ? g.finalGrade.toFixed(1) : '-'];
+      return [s.name, g.finalGrade !== null ? g.finalGrade.toFixed(1) : '-'];
     }),
-    [3500,1900,1900]
+    [4500,2000]
   );
 
   await buildAndDownloadDocx(body, `calificaciones_${safeFileName(group.name)}_${new Date().toISOString().slice(0,10)}.docx`);
@@ -13561,8 +13544,7 @@ function buildStudentHistoryBody(group, student, opts){
       ['% de logro', stats.percent !== null ? stats.percent + '%' : '-'],
       ['Décimas (acumuladas / aplicadas)', `${decimasTotal} / ${decimasApplied}`],
       ['Puntos (ganados / canjeados / disponibles)', `${computeStudentPuntosTotal(group, studentId)} / ${computeStudentPuntosRedeemed(group, studentId)} / ${computeStudentPuntosAvailable(group, studentId)}`],
-      ['Promedio simple (calificaciones)', gradeResult.promedioSimple !== null ? gradeResult.promedioSimple.toFixed(1) : '-'],
-      ['Nota final', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'],
+      ['Promedio final (calificaciones)', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'],
     ],
     [3500,1500]
   );
@@ -13770,8 +13752,7 @@ async function exportAllToExcelPerStudent(group){
     writeRow(['Puntaje obtenido', `${stats.obtained} / ${stats.maxPossible}`]);
     writeRow(['% de logro', stats.percent !== null ? stats.percent + '%' : '-']);
     writeRow(['Décimas (acumuladas / aplicadas)', `${decimasTotal} / ${decimasApplied}`]);
-    writeRow(['Promedio simple', gradeResult.promedioSimple !== null ? gradeResult.promedioSimple.toFixed(1) : '-']);
-    writeRow(['Nota final', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-']);
+    writeRow(['Promedio final', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-']);
     row += 1;
 
     writeHeading('Historial de clases');

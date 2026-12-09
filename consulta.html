@@ -304,7 +304,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const vale = i=> i.ef !== undefined ? i.ef : i.nota; // con remedial: la nota que vale
     const notasUnidad = unidades.flatMap(u=> u.t === 'g' ? u.items.map(vale) : [vale(u)]);
     const final = proc ? avg(notasUnidad) : (d.notas && d.notas.final);
-    const finalLbl = proc ? 'Promedio de la unidad' : 'Nota final';
+    const finalLbl = proc ? 'Promedio de la unidad' : 'Promedio final';
 
     const puntos = d.puntos || { disponibles:0, ganados:0, canjeados:0, movs:[] };
     const dec = d.decimas || { total:0, aplicadas:0, disponibles:0, movs:[] };
@@ -393,7 +393,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(unidades.length){
       html += proc
         ? `<div class="summary" style="margin-top:10px;"><span>Promedio de la unidad <strong>${nota(final)}</strong></span></div>`
-        : `<div class="summary" style="margin-top:10px;"><span>Promedio simple <strong>${nota(d.notas.promedio)}</strong></span><span>Nota final <strong>${nota(final)}</strong></span></div>`;
+        : `<div class="summary" style="margin-top:10px;"><span>Promedio final <strong>${nota(final)}</strong></span></div>`;
     }
     html += `</div>`;
     const notasHtml = html; html = '';
@@ -512,7 +512,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const notes = `<p class="note">📌 Guarda esta página en tu celular: en el menú del navegador elige <strong>"Agregar a pantalla de inicio"</strong>. Así tendrás tu registro y tu tarjeta a mano.</p>
       <p class="note">🔒 Este enlace es personal: no lo compartas ni prestes tu tarjeta.<br>Si la perdiste, avísale a tu profesor para que te entregue una nueva.<br>Si ves algo que no corresponde, conversa con tu profesor.</p>`;
     const SECCIONES = [
-      { v: 'notas', ic: '🎯', t: 'Notas', sub: proc ? 'Promedio ' + nota(final) : 'Nota final ' + nota(final), html: notasHtml, unidad: true },
+      { v: 'notas', ic: '🎯', t: 'Notas', sub: proc ? 'Promedio ' + nota(final) : 'Promedio final ' + nota(final), html: notasHtml, unidad: true },
       { v: 'clases', ic: '📝', t: 'Trabajo en clases', sub: totalClases ? (logro !== null ? 'Logro ' + logro + '% · ' : '') + 'asistencia ' + asistPct + '%' : 'Sin clases', html: clasesHtml, unidad: true },
       { v: 'entregas', ic: '📥', t: 'Entregas', sub: entPend ? entPend + ' pendiente(s)' : (entregas.length ? 'Al día' : 'Sin entregas'), html: entregasHtml, unidad: true },
       { v: 'decimas', ic: '➕', t: 'Décimas', sub: num(dec.disponibles) + ' por aplicar', html: decimasHtml },
@@ -523,7 +523,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(!actual){
       const bad = v=> v !== null && v !== undefined && v < 4;
       const resumen = `<div class="card brief">
-        <div><span class="b-num ${bad(final) ? 'bad' : ''}">${nota(final)}</span><span class="b-lbl">${proc ? 'Promedio unidad' : 'Nota final'}</span></div>
+        <div><span class="b-num ${bad(final) ? 'bad' : ''}">${nota(final)}</span><span class="b-lbl">${proc ? 'Promedio unidad' : 'Promedio final'}</span></div>
         <div><span class="b-num ${asistPct !== null && asistPct < 85 ? 'bad' : ''}">${asistPct === null ? '—' : asistPct + '%'}</span><span class="b-lbl">Asistencia</span></div>
         <div><span class="b-num">${num(puntos.disponibles)}</span><span class="b-lbl">Puntos</span></div>
       </div>`;

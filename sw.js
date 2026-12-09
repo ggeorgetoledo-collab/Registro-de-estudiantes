@@ -1,4 +1,4 @@
-const CACHE_NAME = 'registro-clases-cache-v133';
+const CACHE_NAME = 'registro-clases-cache-v134';
 const ASSETS_TO_CACHE = [
   './registro-clases-6.html',
   './manifest.json',
