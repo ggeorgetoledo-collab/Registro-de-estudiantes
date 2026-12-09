@@ -13048,8 +13048,10 @@ function renderLirmiStep(){
   });
   const unmatched = preview.filter(p=> !p.sid).length;
   const usedKeys = new Set(Object.values(map).concat(extraCols.map(c=> c.key)));
-  const pendingEvals = opts.filter(o=> o.ev && !usedKeys.has(o.key) && !isActiveRemedial(o.ev) &&
-    (lirmiCtx.target === 'principal' ? !o.ev.gradeGroupId : o.ev.gradeGroupId === lirmiCtx.target.slice(3)));
+  // Para la tabla principal: evaluaciones sueltas y la nota sumativa de cada grupo; para un grupo: sus evaluaciones
+  const pendingEvals = opts.filter(o=> !usedKeys.has(o.key) && (o.ev
+    ? (!isActiveRemedial(o.ev) && (lirmiCtx.target === 'principal' ? !o.ev.gradeGroupId : o.ev.gradeGroupId === lirmiCtx.target.slice(3)))
+    : (lirmiCtx.target === 'principal' && o.gg && !getActiveEvaluations(group).some(e=> e.gradeGroupId === o.gg.id && usedKeys.has('ev:' + e.id)))));
   const targetGG = lirmiCtx.target.startsWith('gg:') ? (group.gradeGroups || []).find(g=> g.id === lirmiCtx.target.slice(3)) : null;
   const ggDec = targetGG && targetGG.decimasAplicadas && Object.values(targetGG.decimasAplicadas).some(v=> v);
   const cellStyle = { new:'background:var(--success-light); color:var(--success); font-weight:700;', chg:'background:#fff3e0; color:#b45309; font-weight:700;', same:'', keep:'color:var(--text-dim);' };
@@ -13074,8 +13076,8 @@ function renderLirmiStep(){
           <td>${escapeHtml((opts.find(o=> o.key === c.key) || {}).label || '')} <button class="btn btn-outline btn-sm" onclick="lirmiRemoveNewCol('${c.key}')">Quitar</button></td></tr>`).join('')}
       </tbody>
     </table>
-    ${pendingEvals.length ? `<p class="muted" style="margin:8px 0 4px; font-size:0.86rem;">Evaluaciones de la app que aún no están en esta planilla (Lirmi las crea como notas parciales y después puedes editarlas):</p>
-      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev.name)} como columna nueva</button>`).join('')}</div>` : ''}
+    ${pendingEvals.length ? `<p class="muted" style="margin:8px 0 4px; font-size:0.86rem;">Notas de la app que aún no están en esta planilla. Lirmi las crea como notas parciales sueltas (no crea grupos), y después puedes editarlas allá:</p>
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev ? o.ev.name : 'Sumativa «' + o.gg.name + '»')} como columna nueva</button>`).join('')}</div>` : ''}
     ${ggDec ? `<p style="margin:8px 0; font-size:0.86rem; color:var(--danger);">⚠️ En la app, este grupo tiene décimas aplicadas a su nota sumativa. Lirmi calcula su propio promedio con las notas individuales, así que esas décimas no pasan. Agrégalas en Lirmi.</p>` : ''}
 
     <p style="font-weight:700; margin:14px 0 4px;">II. Si Lirmi ya tiene una nota distinta a la de la app</p>
