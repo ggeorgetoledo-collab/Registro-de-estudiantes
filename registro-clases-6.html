@@ -13052,6 +13052,7 @@ function renderLirmiStep(){
   const pendingEvals = opts.filter(o=> !usedKeys.has(o.key) && (o.ev
     ? (!isActiveRemedial(o.ev) && (lirmiCtx.target === 'principal' ? !o.ev.gradeGroupId : o.ev.gradeGroupId === lirmiCtx.target.slice(3)))
     : (lirmiCtx.target === 'principal' && o.gg && !getActiveEvaluations(group).some(e=> e.gradeGroupId === o.gg.id && usedKeys.has('ev:' + e.id)))));
+  lirmiCtx.pendingKeys = pendingEvals.filter(o=> o.ev).map(o=> o.key); // "Agregar todas" no incluye sumativas de grupos
   const targetGG = lirmiCtx.target.startsWith('gg:') ? (group.gradeGroups || []).find(g=> g.id === lirmiCtx.target.slice(3)) : null;
   const ggDec = targetGG && targetGG.decimasAplicadas && Object.values(targetGG.decimasAplicadas).some(v=> v);
   const cellStyle = { new:'background:var(--success-light); color:var(--success); font-weight:700;', chg:'background:#fff3e0; color:#b45309; font-weight:700;', same:'', keep:'color:var(--text-dim);' };
@@ -13077,7 +13078,7 @@ function renderLirmiStep(){
       </tbody>
     </table>
     ${pendingEvals.length ? `<p class="muted" style="margin:8px 0 4px; font-size:0.86rem;">Notas de la app que aún no están en esta planilla. Lirmi las crea como notas parciales sueltas (no crea grupos), y después puedes editarlas allá:</p>
-      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev ? o.ev.name : 'Sumativa «' + o.gg.name + '»')} como columna nueva</button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.filter(o=> o.ev).length > 1 ? `<button class="btn btn-accent btn-sm" onclick="lirmiAddAllNewCols()">+ Agregar todas las evaluaciones (${pendingEvals.filter(o=> o.ev).length})</button>` : ''}${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev ? o.ev.name : 'Sumativa «' + o.gg.name + '»')} como columna nueva</button>`).join('')}</div>` : ''}
     ${ggDec ? `<p style="margin:8px 0; font-size:0.86rem; color:var(--danger);">⚠️ En la app, este grupo tiene décimas aplicadas a su nota sumativa. Lirmi calcula su propio promedio con las notas individuales, así que esas décimas no pasan. Agrégalas en Lirmi.</p>` : ''}
 
     <p style="font-weight:700; margin:14px 0 4px;">II. Si Lirmi ya tiene una nota distinta a la de la app</p>
@@ -13134,6 +13135,14 @@ function lirmiAddNewCol(key){
   if(!letter){ showToast('La planilla no tiene más columnas libres'); return; }
   lirmiCtx.newCols.push({ isNew:true, key, num: maxNum + 1, letter });
   renderLirmiStep();
+}
+function lirmiAddAllNewCols(){
+  const keys = (lirmiCtx.pendingKeys || []).slice();
+  for(const k of keys){
+    const before = (lirmiCtx.newCols || []).length;
+    lirmiAddNewCol(k);
+    if((lirmiCtx.newCols || []).length === before) break; // sin columnas libres
+  }
 }
 function lirmiRemoveNewCol(key){
   lirmiCtx.newCols = (lirmiCtx.newCols || []).filter(c=> c.key !== key);
