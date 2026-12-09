@@ -2206,10 +2206,20 @@ function remedialNoteText(ev, studentId){
 // Evaluaciones que cuentan como nota (sin los remediales, que ocupan el lugar de su prueba)
 function gradedEvaluations(group){ return getActiveEvaluations(group).filter(e=> !isActiveRemedial(e)); }
 
-function computeUnitGrade(unit, studentId){
+// Nota de la unidad SIN las décimas aplicadas al grupo
+function computeUnitBaseGrade(unit, studentId){
   const notas = unit.evals.map(e=> computeStudentEffectiveEvalGrade(e, studentId)).filter(n=> n !== null);
   if(notas.length === 0) return null;
   return Math.round((notas.reduce((a,b)=>a+b,0)/notas.length) * 10) / 10;
+}
+// Nota de la unidad: en un grupo de notas, las décimas se suman a la nota sumativa del grupo (tope 7,0)
+function computeUnitGrade(unit, studentId){
+  const base = computeUnitBaseGrade(unit, studentId);
+  if(base === null) return null;
+  const gg = unit.type === 'group' ? unit.gradeGroup : null;
+  const dec = gg && gg.decimasAplicadas ? gg.decimasAplicadas[studentId] : 0;
+  if(dec) return Math.min(7.0, Math.round((base + dec / 10) * 10) / 10);
+  return base;
 }
 
 function computeStudentEvalGrade(evaluation, studentId){
@@ -3386,22 +3396,26 @@ function openStudentDetail(studentId){
       ${evals.length > 0 && decimasAvailable > 0 ? `
         <div class="row" style="margin-top:8px; gap:6px;">
           <select id="decimasApplyEval" style="flex:1; min-width:140px;">
-            ${evals.map(e=>`<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
+            ${getDecimaTargets(group).map(t=>`<option value="${t.obj.id}">${escapeHtml(decimaTargetName(t))}</option>`).join('')}
           </select>
           <input type="number" id="decimasApplyAmount" step="1" min="1" max="${decimasAvailable}" value="1" style="width:70px;">
           <button class="btn btn-accent btn-sm" onclick="applyDecimasToEval('${studentId}')">Aplicar</button>
         </div>
         <p class="muted" style="font-size:0.72rem; margin-top:4px;">1 décima = 0,1 en la nota (ej. 3 décimas suman +0,3).</p>
       ` : (evals.length === 0 ? '<p class="muted" style="font-size:0.78rem;">Crea una evaluación en Calificaciones para poder aplicarle décimas.</p>' : '')}
-      ${evals.filter(e=> e.decimasAplicadas && e.decimasAplicadas[studentId]).length > 0 ? `
+      ${(()=>{
+        const aplicadas = [...getActiveGradeGroups(group).map(g=> ({ kind:'group', obj:g })), ...evals.map(e=> ({ kind:'eval', obj:e }))]
+          .filter(t=> t.obj.decimasAplicadas && t.obj.decimasAplicadas[studentId]);
+        if(aplicadas.length === 0) return '';
+        return `
         <p class="muted" style="font-size:0.78rem; margin-top:8px; margin-bottom:2px;">Aplicadas actualmente:</p>
-        ${evals.filter(e=> e.decimasAplicadas && e.decimasAplicadas[studentId]).map(e=>`
+        ${aplicadas.map(t=>`
           <div class="stat-row">
-            <span>${escapeHtml(e.name)}: ${e.decimasAplicadas[studentId]} décima(s)</span>
-            <button class="btn btn-outline btn-sm" onclick="removeDecimasFromEval('${studentId}','${e.id}')">↩️ Revertir</button>
+            <span>${escapeHtml(decimaTargetName(t))}: ${t.obj.decimasAplicadas[studentId]} décima(s)</span>
+            <button class="btn btn-outline btn-sm" onclick="removeDecimasFromEval('${studentId}','${t.obj.id}')">↩️ Revertir</button>
           </div>
-        `).join('')}
-      ` : ''}
+        `).join('')}`;
+      })()}
       <hr class="divider">
       <p class="muted" style="margin-bottom:4px; font-weight:600;">Otros</p>
       <div class="stat-row">
@@ -5167,8 +5181,8 @@ function computeStudentDecimasTotal(group, studentId){
 
 function computeStudentDecimasApplied(group, studentId){
   let total = 0;
-  getActiveEvaluations(group).forEach(ev=>{
-    const amt = ev.decimasAplicadas ? ev.decimasAplicadas[studentId] : null;
+  [...getActiveEvaluations(group), ...getActiveGradeGroups(group)].forEach(t=>{
+    const amt = t.decimasAplicadas ? t.decimasAplicadas[studentId] : null;
     if(amt) total += amt;
   });
   return Math.round(total * 10) / 10;
@@ -5180,32 +5194,29 @@ function computeStudentDecimasAvailable(group, studentId){
 
 function applyDecimasToEval(studentId){
   const group = getActiveGroup();
-  const evalId = document.getElementById('decimasApplyEval').value;
+  const targetId = document.getElementById('decimasApplyEval').value;
   const amount = Number(document.getElementById('decimasApplyAmount').value);
-  if(!evalId){ showToast('Selecciona una evaluación'); return; }
+  if(!targetId){ showToast('Selecciona una nota'); return; }
   if(!amount || amount <= 0){ showToast('Ingresa una cantidad de décimas válida'); return; }
   const available = computeStudentDecimasAvailable(group, studentId);
-  if(amount > available + 0.001){ showToast('No tiene suficientes décimas disponibles (dispone de ' + available.toFixed(1) + ')'); return; }
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev) return;
-  const util = decimasStillUseful(ev, studentId);
-  if(util === 0){ showToast('Esa nota ya está en 7,0: no se aplicaron décimas'); return; }
-  const finalAmount = util === null ? amount : Math.min(amount, util);
-  if(!ev.decimasAplicadas) ev.decimasAplicadas = {};
-  ev.decimasAplicadas[studentId] = Math.round(((ev.decimasAplicadas[studentId] || 0) + finalAmount) * 10) / 10;
+  if(amount > available + 0.001){ showToast('No tiene suficientes décimas disponibles (dispone de ' + available + ')'); return; }
+  const t = findDecimaTarget(group, targetId);
+  if(!t) return;
+  const n = addDecimasToTarget(group, t, studentId, amount);
+  if(n <= 0){ showToast('Esa nota ya está en 7,0: no se aplicaron décimas'); return; }
   saveState();
   refreshAfterDecimasChange();
   openStudentDetail(studentId);
-  showToast(finalAmount < amount
-    ? `Se aplicaron solo ${finalAmount} décima(s) a "${ev.name}" (las necesarias para llegar a 7,0)`
-    : 'Décimas aplicadas a "' + ev.name + '"');
+  showToast(n < amount
+    ? `Se aplicaron solo ${n} décima(s) a "${decimaTargetName(t)}" (las necesarias para llegar a 7,0)`
+    : 'Décimas aplicadas a "' + decimaTargetName(t) + '"');
 }
 
-function removeDecimasFromEval(studentId, evalId){
+function removeDecimasFromEval(studentId, targetId){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev || !ev.decimasAplicadas) return;
-  delete ev.decimasAplicadas[studentId];
+  const t = findDecimaTargetExact(group, targetId);
+  if(!t || !t.obj.decimasAplicadas) return;
+  delete t.obj.decimasAplicadas[studentId];
   saveState();
   refreshAfterDecimasChange();
   openStudentDetail(studentId);
@@ -5213,14 +5224,15 @@ function removeDecimasFromEval(studentId, evalId){
 }
 
 /* ============ APLICAR DÉCIMAS A UNA EVALUACIÓN (vista rápida, todos los estudiantes) ============ */
-function openDecimasBulkForm(evalId){
+function openDecimasBulkForm(id){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev) return;
-  const evaluations = getActiveEvaluations(group);
+  const t = findDecimaTarget(group, id);
+  if(!t) return;
+  const tid = t.obj.id;
+  const targets = getDecimaTargets(group);
   const prevOverlay = document.getElementById('decimasBulkFormOverlay');
   const prevScroll = prevOverlay ? (prevOverlay.querySelector('.modal-box div[style*="max-height:40vh"]') || {}).scrollTop : 0;
-  if(prevOverlay) prevOverlay.remove();
+  document.querySelectorAll('#decimasBulkFormOverlay').forEach(o=> o.remove());
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'decimasBulkFormOverlay';
@@ -5228,21 +5240,21 @@ function openDecimasBulkForm(evalId){
     <div class="modal-box app-font" style="max-width:540px;">
       <button class="modal-close" onclick="closeDecimasBulkForm()">✕</button>
       <h2 style="border:none; padding-bottom:0;">🎯 Aplicar décimas</h2>
-      <p class="muted">"${escapeHtml(ev.name)}" · 1 décima = 0,1 en la nota. <a href="#" onclick="closeDecimasBulkForm(); goToTab('decimas'); return false;">Ver vista rápida por estudiante →</a></p>
+      <p class="muted">"${escapeHtml(decimaTargetName(t))}" · 1 décima = 0,1 en la nota.${t.kind === 'group' ? ' Se suman a la nota del grupo.' : ''} <a href="#" onclick="closeDecimasBulkForm(); goToTab('decimas'); return false;">Ver vista rápida por estudiante →</a></p>
 
-      <p class="muted" style="font-weight:600; margin-top:10px; margin-bottom:4px;">¿Qué evaluación necesita décimas?</p>
+      <p class="muted" style="font-weight:600; margin-top:10px; margin-bottom:4px;">¿Qué nota necesita décimas?</p>
       <div style="display:flex; flex-direction:column; gap:4px; max-height:130px; overflow-y:auto;">
-        ${evaluations.map(otherEv=>{
+        ${targets.map(o=>{
           let reprobados = 0, pendientes = 0;
           group.students.forEach(s=>{
-            const nota = computeStudentEvalGrade(otherEv, s.id);
+            const nota = decimaTargetGrade(group, o, s.id);
             if(nota === null) pendientes++;
             else if(nota < 4) reprobados++;
           });
-          const isActive = otherEv.id === evalId;
+          const isActive = o.obj.id === tid;
           return `
-            <button class="btn btn-sm ${isActive ? 'btn-accent' : 'btn-outline'}" style="display:flex; justify-content:space-between; align-items:center;" onclick="openDecimasBulkForm('${otherEv.id}')">
-              <span>${escapeHtml(otherEv.name)}</span>
+            <button class="btn btn-sm ${isActive ? 'btn-accent' : 'btn-outline'}" style="display:flex; justify-content:space-between; align-items:center;" onclick="openDecimasBulkForm('${o.obj.id}')">
+              <span>${escapeHtml(decimaTargetName(o))}</span>
               <span>${reprobados > 0 ? `🔴 ${reprobados}` : ''}${pendientes > 0 ? ` ⏳ ${pendientes}` : ''}${reprobados===0 && pendientes===0 ? '✅' : ''}</span>
             </button>
           `;
@@ -5260,25 +5272,27 @@ function openDecimasBulkForm(evalId){
       </div>
 
       <div class="row" style="margin:10px 0;">
-        <button class="btn btn-ink btn-sm" onclick="applyDecimasBulkAllAvailable('${evalId}')" title="A cada estudiante le aplica solo lo necesario para llegar a la nota 7,0 (o el máximo disponible si no le alcanza) — a quien ya está en 7,0 no se le toca nada, y nunca se desperdician décimas de más">🎯 Aplicar el máximo necesario (tope 7,0)</button>
+        <button class="btn btn-ink btn-sm" onclick="applyDecimasBulkAllAvailable('${tid}')" title="A cada estudiante le aplica solo lo necesario para llegar a la nota 7,0 (o el máximo disponible si no le alcanza)">🎯 Aplicar el máximo necesario (tope 7,0)</button>
       </div>
       <div style="max-height:40vh; overflow-y:auto;">
       <table>
-        <thead><tr><th>Estudiante</th><th>Disp.</th><th>Aquí</th><th>Aplicar</th></tr></thead>
+        <thead><tr><th>Estudiante</th><th>Nota</th><th>Disp.</th><th>Aquí</th><th>Aplicar</th></tr></thead>
         <tbody>
           ${group.students.map(s=>{
             const disponible = computeStudentDecimasAvailable(group, s.id);
-            const aplicadasAqui = (ev.decimasAplicadas && ev.decimasAplicadas[s.id]) || 0;
+            const aplicadasAqui = (t.obj.decimasAplicadas && t.obj.decimasAplicadas[s.id]) || 0;
+            const nota = decimaTargetGrade(group, t, s.id);
             return `
               <tr>
                 <td>${escapeHtml(s.name)}</td>
+                <td style="font-weight:700; ${nota!==null && nota<4 ? 'color:var(--danger);' : ''}">${nota !== null ? nota.toFixed(1) : '-'}</td>
                 <td style="color:var(--success); font-weight:700;">${disponible}</td>
                 <td>${aplicadasAqui || '-'}</td>
                 <td>
                   <div class="row" style="gap:4px; flex-wrap:nowrap;">
                     <input type="number" id="decBulkAmt-${s.id}" step="1" min="0" max="${disponible}" value="${disponible > 0 ? Math.min(disponible,1) : 0}" style="width:56px;" ${disponible<=0 ? 'disabled' : ''}>
-                    <button class="btn btn-accent btn-sm" onclick="applyDecimasBulkRow('${evalId}','${s.id}')" ${disponible<=0 ? 'disabled' : ''}>+</button>
-                    ${aplicadasAqui ? `<button class="btn btn-outline btn-sm" onclick="removeDecimasBulkRow('${evalId}','${s.id}')">↩️</button>` : ''}
+                    <button class="btn btn-accent btn-sm" onclick="applyDecimasBulkRow('${tid}','${s.id}')" ${disponible<=0 ? 'disabled' : ''}>+</button>
+                    ${aplicadasAqui ? `<button class="btn btn-outline btn-sm" onclick="removeDecimasBulkRow('${tid}','${s.id}')">↩️</button>` : ''}
                   </div>
                 </td>
               </tr>
@@ -5296,87 +5310,134 @@ function closeDecimasBulkForm(){
   document.querySelectorAll('#decimasBulkFormOverlay').forEach(o=> o.remove());
   refreshAfterDecimasChange();
 }
-function applyDecimasBulkRow(evalId, studentId){
+function applyDecimasBulkRow(id, studentId){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev) return;
+  const t = findDecimaTarget(group, id);
+  if(!t) return;
   const input = document.getElementById(`decBulkAmt-${studentId}`);
   const amount = Number(input.value);
   if(!amount || amount <= 0){ showToast('Ingresa una cantidad válida'); return; }
   const available = computeStudentDecimasAvailable(group, studentId);
   if(amount > available + 0.001){ showToast('No tiene suficientes décimas disponibles (dispone de ' + available + ')'); return; }
-  const util = decimasStillUseful(ev, studentId);
-  if(util === 0){ showToast('Esa nota ya está en 7,0: no se aplicaron décimas'); return; }
-  const finalAmount = util === null ? amount : Math.min(amount, util);
-  if(!ev.decimasAplicadas) ev.decimasAplicadas = {};
-  ev.decimasAplicadas[studentId] = Math.round(((ev.decimasAplicadas[studentId] || 0) + finalAmount) * 10) / 10;
+  const n = addDecimasToTarget(group, t, studentId, amount);
+  if(n <= 0){ showToast('Esa nota ya está en 7,0: no se aplicaron décimas'); return; }
   saveState();
   refreshAfterDecimasChange();
-  openDecimasBulkForm(evalId);
-  if(finalAmount < amount) showToast(`Se aplicaron solo ${finalAmount} (las necesarias para llegar a 7,0)`);
+  openDecimasBulkForm(t.obj.id);
+  if(n < amount) showToast(`Se aplicaron solo ${n} (las necesarias para llegar a 7,0)`);
 }
-function removeDecimasBulkRow(evalId, studentId){
+function removeDecimasBulkRow(id, studentId){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev || !ev.decimasAplicadas) return;
-  delete ev.decimasAplicadas[studentId];
+  const t = findDecimaTargetExact(group, id);
+  if(!t || !t.obj.decimasAplicadas) return;
+  delete t.obj.decimasAplicadas[studentId];
   saveState();
   refreshAfterDecimasChange();
-  openDecimasBulkForm(evalId);
+  openDecimasBulkForm(t.obj.id);
 }
-function applyDecimasBulkAllAvailable(evalId){
+function applyDecimasBulkAllAvailable(id){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=>e.id===evalId);
-  if(!ev) return;
-  if(!ev.decimasAplicadas) ev.decimasAplicadas = {};
-  let count = 0, skippedNoNeed = 0, skippedNoDecimas = 0;
+  const t = findDecimaTarget(group, id);
+  if(!t) return;
+  let count = 0;
   group.students.forEach(s=>{
-    const currentGrade = computeStudentEvalGrade(ev, s.id);
-    if(currentGrade === null) return; // sin puntaje aún: no hay nota que corregir
-    const roundedGrade = Math.round(currentGrade * 10) / 10; // la misma nota que se muestra en pantalla (1 decimal)
-    if(roundedGrade >= 7.0){ skippedNoNeed++; return; } // ya se ve como 7.0: no se le aplica nada
     const available = computeStudentDecimasAvailable(group, s.id);
-    if(available <= 0){ skippedNoDecimas++; return; } // no tiene décimas: no se le aplica nada
-    const deficit = Math.round((7.0 - roundedGrade) * 100) / 100; // lo que le falta para llegar al techo (7.0), sobre la nota ya redondeada
-    const needed = Math.ceil(deficit * 10 - 1e-9); // décimas necesarias para llegar justo a 7.0, sin pasarse ni desperdiciar
-    const toApply = Math.min(needed, available); // nunca más de lo que necesita, ni más de lo disponible
-    if(toApply <= 0) return; // por seguridad: si el cálculo da 0, no se toca nada
-    ev.decimasAplicadas[s.id] = Math.round(((ev.decimasAplicadas[s.id] || 0) + toApply) * 10) / 10;
-    count++;
+    if(available <= 0) return;
+    if(addDecimasToTarget(group, t, s.id, available) > 0) count++;
   });
   saveState();
   refreshAfterDecimasChange();
-  openDecimasBulkForm(evalId);
+  openDecimasBulkForm(t.obj.id);
   showToast(count > 0
     ? `Se aplicó el máximo necesario a ${count} estudiante(s), sin pasarse del 7,0 ni desperdiciar décimas`
-    : 'Nadie necesitaba décimas (ya estaban en el 7,0, no tenían puntaje, o no tenían décimas disponibles)');
+    : 'Nadie necesitaba décimas (ya estaban en el 7,0, no tenían nota, o no tenían décimas disponibles)');
 }
 
-/* ---- Décimas: límites para no desperdiciarlas (la nota nunca pasa de 7,0) ---- */
-// Nota de la evaluación SIN décimas (null si no tiene puntaje)
-function evalGradeWithoutDecimas(ev, studentId){
-  const score = ev.scores ? ev.scores[studentId] : null;
+let decQuickOnlyAvailable = true;
+/* ---- Décimas: ¿a qué se aplican? ----
+   "Destino" de las décimas: una evaluación suelta, o un GRUPO de notas (se suman a su nota sumativa).
+   Una evaluación que pertenece a un grupo nunca recibe décimas directamente: se redirige a su grupo. */
+function gradeGroupUnit(group, gg){
+  return { type:'group', gradeGroup: gg, evals: gradedEvaluations(group).filter(e=> e.gradeGroupId === gg.id), weightType: gg.weightType, weightPercent: gg.weightPercent };
+}
+// Busca el destino exacto por id (sin redirigir): para revertir
+function findDecimaTargetExact(group, id){
+  const ev = (group.evaluations || []).find(e=> e.id === id);
+  if(ev) return { kind:'eval', obj: ev };
+  const gg = (group.gradeGroups || []).find(g=> g.id === id);
+  return gg ? { kind:'group', obj: gg } : null;
+}
+// Busca el destino para APLICAR: si la evaluación está en un grupo, el destino es el grupo
+function findDecimaTarget(group, id){
+  const t = findDecimaTargetExact(group, id);
+  if(t && t.kind === 'eval' && t.obj.gradeGroupId){
+    const gg = (group.gradeGroups || []).find(g=> g.id === t.obj.gradeGroupId);
+    if(gg) return { kind:'group', obj: gg };
+  }
+  return t;
+}
+// Lista de destinos en el orden de las notas: evaluaciones sueltas y grupos (en el lugar de su primera nota)
+function getDecimaTargets(group){
+  const out = [], seen = new Set();
+  const ggs = getActiveGradeGroups(group);
+  gradedEvaluations(group).forEach(e=>{
+    const gg = e.gradeGroupId ? ggs.find(g=> g.id === e.gradeGroupId) : null;
+    if(gg){
+      if(seen.has(gg.id)) return;
+      seen.add(gg.id);
+      out.push({ kind:'group', obj: gg });
+    } else {
+      out.push({ kind:'eval', obj: e });
+    }
+  });
+  return out;
+}
+function decimaTargetName(t){ return t.kind === 'group' ? t.obj.name + ' (grupo)' : t.obj.name; }
+function decimaTargetGrade(group, t, studentId){
+  return t.kind === 'group' ? computeUnitGrade(gradeGroupUnit(group, t.obj), studentId) : computeStudentEvalGrade(t.obj, studentId);
+}
+function decimaTargetBaseGrade(group, t, studentId){
+  if(t.kind === 'group') return computeUnitBaseGrade(gradeGroupUnit(group, t.obj), studentId);
+  const score = t.obj.scores ? t.obj.scores[studentId] : null;
   if(score === null || score === undefined) return null;
-  const params = getEvalParamsForStudent(ev, studentId);
+  const params = getEvalParamsForStudent(t.obj, studentId);
   return computeChileGrade(score, params.totalScore, params.exigencia);
 }
-// Décimas que AÚN le sirven en esa evaluación para llegar a 7,0 (null si no tiene puntaje)
-function decimasStillUseful(ev, studentId){
-  const g = computeStudentEvalGrade(ev, studentId);
-  if(g === null) return null;
-  const r = Math.round(g * 10) / 10;
+function decimasToReachMax(grade){
+  if(grade === null) return null;
+  const r = Math.round(grade * 10) / 10;
   if(r >= 7) return 0;
   return Math.max(0, Math.ceil(Math.round((7 - r) * 100) / 100 * 10 - 1e-9));
 }
+// Décimas que AÚN le sirven en ese destino para llegar a 7,0 (null si no tiene nota)
+function decimasStillUseful(group, t, studentId){ return decimasToReachMax(decimaTargetGrade(group, t, studentId)); }
 // Décimas aplicadas que no suman nada (por el tope de 7,0)
-function decimasWasted(ev, studentId){
-  const applied = (ev.decimasAplicadas && ev.decimasAplicadas[studentId]) || 0;
+function decimasWasted(group, t, studentId){
+  const applied = (t.obj.decimasAplicadas && t.obj.decimasAplicadas[studentId]) || 0;
   if(applied <= 0) return 0;
-  const base = evalGradeWithoutDecimas(ev, studentId);
-  if(base === null) return 0;
-  const maxUseful = Math.max(0, Math.ceil(Math.round((7 - base) * 100) / 100 * 10 - 1e-9));
+  const maxUseful = decimasToReachMax(decimaTargetBaseGrade(group, t, studentId));
+  if(maxUseful === null) return 0;
   return Math.max(0, applied - maxUseful);
 }
+// Décimas antiguas puestas en una nota individual que está dentro de un grupo
+function legacyGroupMemberDecimas(group){
+  const list = [];
+  getActiveEvaluations(group).forEach(ev=>{
+    if(!ev.gradeGroupId || !ev.decimasAplicadas) return;
+    Object.entries(ev.decimasAplicadas).forEach(([sid, amt])=>{ if(amt) list.push({ ev, sid, amt }); });
+  });
+  return list;
+}
+// Aplica décimas a un destino (sin pasarse de 7,0). Devuelve cuántas se aplicaron realmente.
+function addDecimasToTarget(group, t, studentId, amount){
+  const util = decimasStillUseful(group, t, studentId);
+  const n = util === null ? amount : Math.min(amount, util);
+  if(n <= 0) return 0;
+  if(!t.obj.decimasAplicadas) t.obj.decimasAplicadas = {};
+  t.obj.decimasAplicadas[studentId] = (t.obj.decimasAplicadas[studentId] || 0) + n;
+  return n;
+}
+
 // Tras aplicar o revertir décimas, refresca la pantalla de fondo para que todos los recuentos queden al día
 // (no se refresca Registrar clase para no perder lo que se está escribiendo)
 function refreshAfterDecimasChange(){
@@ -5387,17 +5448,15 @@ function refreshAfterDecimasChange(){
 }
 
 /* ============ VISTA RÁPIDA: aplicar décimas a cada nota con 1 toque ============ */
-let decQuickOnlyAvailable = true;
 function decimasQuickViewHtml(group){
-  const evals = getActiveEvaluations(group);
-  const rows = group.students.map(s=>{
-    const total = computeStudentDecimasTotal(group, s.id);
-    const usadas = computeStudentDecimasApplied(group, s.id);
-    const disp = computeStudentDecimasAvailable(group, s.id);
-    return { s, total, usadas, disp };
-  });
+  const targets = getDecimaTargets(group);
+  const rows = group.students.map(s=>({
+    s, total: computeStudentDecimasTotal(group, s.id), usadas: computeStudentDecimasApplied(group, s.id), disp: computeStudentDecimasAvailable(group, s.id)
+  }));
   const visibles = decQuickOnlyAvailable ? rows.filter(r=> r.disp !== 0) : rows;
-  const wastedTotal = evals.reduce((sum, ev)=> sum + group.students.reduce((a, s)=> a + decimasWasted(ev, s.id), 0), 0);
+  const wastedTotal = targets.reduce((sum, t)=> sum + group.students.reduce((a, s)=> a + decimasWasted(group, t, s.id), 0), 0);
+  const legacy = legacyGroupMemberDecimas(group);
+  const legacyTotal = legacy.reduce((a, x)=> a + x.amt, 0);
   return `
     <div class="card app-font">
       <div class="flex-between">
@@ -5407,17 +5466,22 @@ function decimasQuickViewHtml(group){
           <button class="btn btn-outline btn-sm" onclick="exportDecimasToWord(getActiveGroup())">⬇️ Word</button>
         </div>
       </div>
-      <p class="muted" style="margin:6px 0;">Toca <strong>+N</strong> en una nota para aplicarle las décimas disponibles del estudiante (solo las necesarias para llegar a 7,0; nunca se desperdician). ↩ las devuelve.</p>
+      <p class="muted" style="margin:6px 0;">Toca <strong>+N</strong> para aplicar las décimas disponibles (solo las necesarias para llegar a 7,0). En los grupos de notas se suman a la <strong>nota del grupo</strong>. ↩ las devuelve.</p>
       <label style="display:flex; align-items:center; gap:6px; font-weight:600; margin:6px 0;">
         <input type="checkbox" ${decQuickOnlyAvailable ? 'checked' : ''} onchange="decQuickOnlyAvailable=this.checked; refreshAfterDecimasChange();" style="width:auto;">
         Mostrar solo estudiantes con décimas disponibles
       </label>
+      ${legacyTotal > 0 ? `
+        <div class="row" style="margin:6px 0; gap:6px; align-items:center;">
+          <span class="muted" style="color:var(--danger); font-weight:700;">⚠️ Hay ${legacyTotal} décima(s) puestas en notas individuales que están dentro de un grupo.</span>
+          <button class="btn btn-outline btn-sm" onclick="returnLegacyGroupMemberDecimas()">↩ Devolverlas para aplicarlas al grupo</button>
+        </div>` : ''}
       ${wastedTotal > 0 ? `
         <div class="row" style="margin:6px 0; gap:6px; align-items:center;">
           <span class="muted" style="color:var(--danger); font-weight:700;">⚠️ Hay ${wastedTotal} décima(s) aplicadas que no suman (la nota ya estaba en 7,0).</span>
           <button class="btn btn-outline btn-sm" onclick="reclaimWastedDecimas()">♻️ Devolverlas</button>
         </div>` : ''}
-      ${evals.length === 0 ? '<div class="empty-state">Crea una evaluación en Calificaciones para poder aplicarle décimas.</div>' :
+      ${targets.length === 0 ? '<div class="empty-state">Crea una evaluación en Calificaciones para poder aplicarle décimas.</div>' :
         visibles.length === 0 ? '<div class="empty-state">Ningún estudiante tiene décimas disponibles.</div>' :
         visibles.map(r=>`
           <div class="dq-student">
@@ -5427,24 +5491,25 @@ function decimasQuickViewHtml(group){
             </div>
             ${r.disp < 0 ? `<p class="muted" style="color:var(--danger); font-size:0.78rem; margin:0 0 6px;">Tiene más décimas aplicadas que acumuladas (se borró o cambió un registro de décimas). Usa ↩ en alguna nota para corregirlo.</p>` : ''}
             <div class="dq-evals">
-              ${evals.map(ev=>{
-                const nota = computeStudentEvalGrade(ev, r.s.id);
-                const aqui = (ev.decimasAplicadas && ev.decimasAplicadas[r.s.id]) || 0;
-                const util = decimasStillUseful(ev, r.s.id);
+              ${targets.map(t=>{
+                const nota = decimaTargetGrade(group, t, r.s.id);
+                const aqui = (t.obj.decimasAplicadas && t.obj.decimasAplicadas[r.s.id]) || 0;
+                const util = decimasStillUseful(group, t, r.s.id);
                 const n = (util === null || r.disp <= 0) ? 0 : Math.min(util, r.disp);
+                const color = t.kind === 'group' ? gradeGroupColor(t.obj.id) : null;
                 let btn;
-                if(nota === null) btn = `<button disabled title="Sin puntaje">–</button>`;
+                if(nota === null) btn = `<button disabled title="Sin nota">–</button>`;
                 else if(util === 0) btn = `<button disabled title="Ya tiene 7,0">✓</button>`;
-                else if(n > 0) btn = `<button class="dq-apply" onclick="quickApplyDecimas('${ev.id}','${r.s.id}')" title="Aplicar ${n} décima(s): queda en ${Math.min(7, Math.round((nota + n/10)*10)/10).toFixed(1)}">+${n}</button>`;
+                else if(n > 0) btn = `<button class="dq-apply" onclick="quickApplyDecimas('${t.obj.id}','${r.s.id}')" title="Aplicar ${n} décima(s): queda en ${Math.min(7, Math.round((nota + n/10)*10)/10).toFixed(1)}">+${n}</button>`;
                 else btn = `<button disabled title="Sin décimas disponibles">+0</button>`;
                 return `
-                  <div class="dq-chip">
-                    <div class="dq-info">
-                      <span class="dq-ev" title="${escapeHtml(ev.name)}">${escapeHtml(ev.name)}</span>
+                  <div class="dq-chip" ${color ? `style="border-color:${color.border};"` : ''}>
+                    <div class="dq-info" ${color ? `style="background:${color.bg};"` : ''}>
+                      <span class="dq-ev" title="${escapeHtml(decimaTargetName(t))}" ${color ? `style="color:${color.text}; font-weight:700;"` : ''}>${t.kind === 'group' ? '▣ ' : ''}${escapeHtml(t.obj.name)}</span>
                       <span class="dq-nota ${nota !== null && nota < 4 ? 'low' : ''}">${nota !== null ? nota.toFixed(1) : '–'}${aqui ? ` <span class="dq-plus">+${aqui} déc.</span>` : ''}</span>
                     </div>
                     ${btn}
-                    ${aqui ? `<button class="dq-undo" onclick="quickRevertDecimas('${ev.id}','${r.s.id}')" title="Devolver las ${aqui} décima(s)">↩</button>` : ''}
+                    ${aqui ? `<button class="dq-undo" onclick="quickRevertDecimas('${t.obj.id}','${r.s.id}')" title="Devolver las ${aqui} décima(s)">↩</button>` : ''}
                   </div>`;
               }).join('')}
             </div>
@@ -5452,40 +5517,50 @@ function decimasQuickViewHtml(group){
       }
     </div>`;
 }
-function quickApplyDecimas(evalId, studentId){
+function quickApplyDecimas(targetId, studentId){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=> e.id === evalId);
-  if(!ev) return;
+  const t = findDecimaTarget(group, targetId);
+  if(!t) return;
   const disp = computeStudentDecimasAvailable(group, studentId);
-  const util = decimasStillUseful(ev, studentId);
-  const n = (util === null) ? 0 : Math.min(util, disp);
-  if(n <= 0){ showToast(util === 0 ? 'Esa nota ya está en 7,0' : 'No tiene décimas disponibles'); return; }
-  if(!ev.decimasAplicadas) ev.decimasAplicadas = {};
-  ev.decimasAplicadas[studentId] = (ev.decimasAplicadas[studentId] || 0) + n;
+  if(disp <= 0){ showToast('No tiene décimas disponibles'); return; }
+  const n = addDecimasToTarget(group, t, studentId, disp);
+  if(n <= 0){ showToast('Esa nota ya está en 7,0'); return; }
   saveState();
   refreshAfterDecimasChange();
   const st = group.students.find(s=> s.id === studentId);
-  showToast(`+${n} décima(s) a ${st ? st.name : 'estudiante'} en "${ev.name}" → ${computeStudentEvalGrade(ev, studentId).toFixed(1)}`);
+  showToast(`+${n} décima(s) a ${st ? st.name : 'estudiante'} en "${decimaTargetName(t)}" → ${decimaTargetGrade(group, t, studentId).toFixed(1)}`);
 }
-function quickRevertDecimas(evalId, studentId){
+function quickRevertDecimas(targetId, studentId){
   const group = getActiveGroup();
-  const ev = group.evaluations.find(e=> e.id === evalId);
-  if(!ev || !ev.decimasAplicadas) return;
-  const amt = ev.decimasAplicadas[studentId] || 0;
-  delete ev.decimasAplicadas[studentId];
+  const t = findDecimaTargetExact(group, targetId);
+  if(!t || !t.obj.decimasAplicadas) return;
+  const amt = t.obj.decimasAplicadas[studentId] || 0;
+  delete t.obj.decimasAplicadas[studentId];
   saveState();
   refreshAfterDecimasChange();
   showToast(`Se devolvieron ${amt} décima(s) — vuelven a estar disponibles`);
 }
+function returnLegacyGroupMemberDecimas(){
+  const group = getActiveGroup();
+  const list = legacyGroupMemberDecimas(group);
+  if(list.length === 0) return;
+  const total = list.reduce((a, x)=> a + x.amt, 0);
+  if(!confirm(`Se devolverán ${total} décima(s) que estaban en notas individuales dentro de grupos. Las notas de esos grupos pueden bajar hasta que vuelvas a aplicarlas (ahora a la nota del grupo). ¿Continuar?`)) return;
+  list.forEach(x=>{ delete x.ev.decimasAplicadas[x.sid]; });
+  saveState();
+  refreshAfterDecimasChange();
+  showToast(`Se devolvieron ${total} décima(s). Ahora puedes aplicarlas a la nota de cada grupo con +N.`);
+}
 function reclaimWastedDecimas(){
   const group = getActiveGroup();
   let total = 0;
-  getActiveEvaluations(group).forEach(ev=>{
+  const all = [...getActiveEvaluations(group).map(e=> ({ kind:'eval', obj:e })), ...getActiveGradeGroups(group).map(g=> ({ kind:'group', obj:g }))];
+  all.forEach(t=>{
     group.students.forEach(s=>{
-      const w = decimasWasted(ev, s.id);
+      const w = decimasWasted(group, t, s.id);
       if(w > 0){
-        const nuevo = ev.decimasAplicadas[s.id] - w;
-        if(nuevo > 0) ev.decimasAplicadas[s.id] = nuevo; else delete ev.decimasAplicadas[s.id];
+        const nuevo = t.obj.decimasAplicadas[s.id] - w;
+        if(nuevo > 0) t.obj.decimasAplicadas[s.id] = nuevo; else delete t.obj.decimasAplicadas[s.id];
         total += w;
       }
     });
@@ -11046,7 +11121,8 @@ function renderCalificaciones(group){
                 ${groupUnits.map(u=>{
                   const color = gradeGroupColor(u.gradeGroup.id);
                   const nota = computeUnitGrade(u, s.id);
-                  return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;">${nota !== null ? nota.toFixed(1) : '-'}</td>`;
+                  const decG = (u.gradeGroup.decimasAplicadas && u.gradeGroup.decimasAplicadas[s.id]) || 0;
+                  return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;">${nota !== null ? nota.toFixed(1) : '-'}${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
                 }).join('')}
                 <td>${result.promedioSimple !== null ? result.promedioSimple.toFixed(1) : '-'}</td>
                 <td class="avg-badge" style="${result.finalGrade !== null && result.finalGrade < 4 ? 'background:var(--danger-light); color:var(--danger);' : ''}">${result.finalGrade !== null ? result.finalGrade.toFixed(1) : '-'}</td>
@@ -12712,7 +12788,11 @@ function addCalificacionesSheet(workbook, group){
       const exigExpr = `(${E}/100)`;
       const gradeFormula = `ROUND(MIN(7,MAX(1,IF(${pExpr}<=${exigExpr},1+3*(${pExpr}/${exigExpr}),4+3*(${pExpr}-${exigExpr})/(1-${exigExpr})))),1)`;
       const notaCell = ws.getCell(rowNum, b.notaCol);
-      notaCell.value = { formula: `IF(OR(${S}="",${T}=0),"",${gradeFormula})` };
+      const decEv = (b.ev.decimasAplicadas && b.ev.decimasAplicadas[student.id]) || 0;
+      notaCell.value = { formula: decEv
+        ? `IF(OR(${S}="",${T}=0),"",MIN(7,ROUND(${gradeFormula}+${decEv}/10,1)))`
+        : `IF(OR(${S}="",${T}=0),"",${gradeFormula})` };
+      if(decEv) notaCell.note = `Incluye ${decEv} décima(s) aplicada(s) (+${(decEv/10).toFixed(1)})`;
       notaCell.alignment = { horizontal:'center', vertical:'middle' };
       notaCell.font = { bold:true };
       notaCellByEvalId[b.ev.id] = colLetter(b.notaCol) + rowNum;
@@ -12739,7 +12819,11 @@ function addCalificacionesSheet(workbook, group){
     groupSummaryCols.forEach(g=>{
       const memberRefs = g.memberBlocks.map(b=> refOf(b.ev));
       const sumCell = ws.getCell(rowNum, g.col);
-      sumCell.value = { formula: `IFERROR(ROUND(AVERAGE(${memberRefs.join(',')}),1),"")` };
+      const decG = (g.gg.decimasAplicadas && g.gg.decimasAplicadas[student.id]) || 0;
+      sumCell.value = { formula: decG
+        ? `IFERROR(MIN(7,ROUND(ROUND(AVERAGE(${memberRefs.join(',')}),1)+${decG}/10,1)),"")`
+        : `IFERROR(ROUND(AVERAGE(${memberRefs.join(',')}),1),"")` };
+      if(decG) sumCell.note = `Incluye ${decG} décima(s) aplicada(s) a la nota del grupo (+${(decG/10).toFixed(1)})`;
       sumCell.alignment = { horizontal:'center', vertical:'middle' };
       sumCell.font = { bold:true };
       units.push({ ref: colLetter(g.col) + rowNum, weighted: g.gg.weightType === 'weighted', weightPercent: g.gg.weightPercent || 0 });
