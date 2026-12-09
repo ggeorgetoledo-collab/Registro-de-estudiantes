@@ -703,6 +703,8 @@
     font-family:'Source Sans 3', sans-serif;
   }
   .student-name-link:hover{ text-decoration:underline; }
+  .gd-cell-btn{ background:none; border:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
+  .gd-cell-btn:hover{ text-decoration:underline; }
   .avg-badge{
     font-weight:700;
     color:var(--primary);
@@ -1847,6 +1849,7 @@ function mergeGroupData(localGroup, importedGroup, periodIdMap){
         periodId: remapPeriodIdValue(ev.periodId),
         gradeGroupId: ev.gradeGroupId ? (gradeGroupIdMap.get(ev.gradeGroupId) || null) : null,
         processId: ev.processId ? (processIdMap.get(ev.processId) || null) : null,
+        processLink: ev.processLink ? (processIdMap.get(ev.processLink) || undefined) : ev.processLink,
         entregaLink: ev.entregaLink ? {
           ...ev.entregaLink,
           periodId: ev.entregaLink.periodId ? remapPeriodIdValue(ev.entregaLink.periodId) : null,
@@ -2549,7 +2552,8 @@ function saveConvertProcessForm(){
   group.evaluations.push({
     id: uid(), name, totalScore: 100, exigencia,
     gradeGroupId: null, weightType, weightPercent,
-    scores, overrides: {}, periodId: state.activePeriodId
+    scores, overrides: {}, periodId: state.activePeriodId,
+    processLink: proc ? proc.id : null
   });
   saveState();
   closeConvertProcessForm();
@@ -3382,6 +3386,7 @@ function openStudentDetail(studentId){
         }).join('')
       }
       <div class="stat-row"><span title="Promedio de las notas sumativas (cada grupo de notas cuenta como una sola nota), ponderado si corresponde">Promedio final</span><strong style="color:var(--primary); font-size:1.1rem;">${gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'}</strong></div>
+      ${evals.length ? `<div class="row" style="justify-content:center; gap:6px; margin-top:6px;"><button class="btn btn-outline btn-sm" onclick="openGradeDetail('${studentId}')">🔍 Ver por qué tiene cada nota</button><button class="btn btn-outline btn-sm" onclick="exportGradeDetailStudentWord('${studentId}')">⬇️ Detalle de notas (Word)</button></div>` : ''}
       <hr class="divider">
       <p class="muted" style="margin-bottom:4px; font-weight:600;">Entregas</p>
       <div class="stat-row"><span>En plazo</span><strong style="color:${ENTREGA_ESTADOS.en_plazo.color.text};">${entregaStats.en_plazo}</strong></div>
@@ -11282,6 +11287,7 @@ function renderCalificaciones(group){
           <button class="btn btn-accent btn-sm" onclick="openLirmiExport()" title="Completar la planilla de Lirmi con las notas de la app">⬆️ Pasar a Lirmi</button>
           <button class="btn btn-ink btn-sm" id="exportGradesBtn">⬇️ Excel (editable)</button>
           <button class="btn btn-outline btn-sm" onclick="exportCalificacionesToWord(getActiveGroup())">⬇️ Word</button>
+          <button class="btn btn-outline btn-sm" onclick="openGradeDetailExportMenu()" title="Word con el detalle de cada nota: registro de clases, rúbrica llenada, entregas">📄 Detalle (Word)</button>
         </div>
       </div>
       ${(()=>{
@@ -11297,7 +11303,7 @@ function renderCalificaciones(group){
           ${finalPendientes > 0 ? ` · <span style="color:var(--text-dim); font-weight:700;">⏳ ${finalPendientes} pendiente(s)</span>` : ''}
         </p>`;
       })()}
-      ${gradeGroups.length ? `<p class="muted" style="font-size:0.8rem; margin:0 0 6px;">Toca el encabezado de un grupo de notas (▸) para ver u ocultar sus evaluaciones.</p>` : ''}
+      <p class="muted" style="font-size:0.8rem; margin:0 0 6px;">Toca una nota para ver de dónde sale (registro de clases, rúbrica llenada, entregas).${gradeGroups.length ? ' Toca el encabezado de un grupo de notas (▸) para ver u ocultar sus evaluaciones.' : ''}</p>
       <div class="stk-scroll">
       <table class="stk-table">
         <thead>
@@ -11328,14 +11334,14 @@ function renderCalificaciones(group){
             return `
               <tr>
                 <td><button class="student-name-link" onclick="openStudentDetail('${s.id}')">${escapeHtml(s.name)}</button></td>
-                ${notas.map(n=> `<td ${n.color ? `style="background:${n.color.bg};"` : ''}>${isActiveRemedial(n.ev) ? remedialCellHtml(n.ev, s.id, n.nota) : n.ev.entregaLink ? entregaGradeButtonHtml(n.ev, s.id, n.nota, n.nota!==null && n.nota<4 ? 'color:var(--danger);' : '') : (n.nota !== null ? n.nota.toFixed(1) : '-')}${n.decimas > 0 ? `<br><span class="muted" style="font-size:0.68rem; color:var(--primary); font-weight:700;" title="${n.decimas} décima(s) aplicada(s) a esta evaluación">+${n.decimas} déc.</span>` : ''}</td>`).join('')}
+                ${notas.map(n=> `<td ${n.color ? `style="background:${n.color.bg};"` : ''}>${isActiveRemedial(n.ev) ? remedialCellHtml(n.ev, s.id, n.nota) : n.ev.entregaLink ? entregaGradeButtonHtml(n.ev, s.id, n.nota, n.nota!==null && n.nota<4 ? 'color:var(--danger);' : '') : `<button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','${n.ev.gradeGroupId ? 'gg:' + n.ev.gradeGroupId : 'ev:' + n.ev.id}')">${n.nota !== null ? n.nota.toFixed(1) : '-'}</button>`}${n.decimas > 0 ? `<br><span class="muted" style="font-size:0.68rem; color:var(--primary); font-weight:700;" title="${n.decimas} décima(s) aplicada(s) a esta evaluación">+${n.decimas} déc.</span>` : ''}</td>`).join('')}
                 ${groupUnits.map(u=>{
                   const color = gradeGroupColor(u.gradeGroup.id);
                   const nota = computeUnitGrade(u, s.id);
                   const decG = (u.gradeGroup.decimasAplicadas && u.gradeGroup.decimasAplicadas[s.id]) || 0;
-                  return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;">${nota !== null ? nota.toFixed(1) : '-'}${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
+                  return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;"><button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','gg:${u.gradeGroup.id}')">${nota !== null ? nota.toFixed(1) : '-'}</button>${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
                 }).join('')}
-                <td class="avg-badge" style="${result.finalGrade !== null && result.finalGrade < 4 ? 'background:var(--danger-light); color:var(--danger);' : ''}">${result.finalGrade !== null ? result.finalGrade.toFixed(1) : '-'}</td>
+                <td class="avg-badge" style="${result.finalGrade !== null && result.finalGrade < 4 ? 'background:var(--danger-light); color:var(--danger);' : ''}"><button class="gd-cell-btn" onclick="openGradeDetail('${s.id}')" title="Ver el detalle de todas sus notas">${result.finalGrade !== null ? result.finalGrade.toFixed(1) : '-'}</button></td>
               </tr>
             `;
           }).join('')}
@@ -14367,6 +14373,411 @@ async function exportAllStudentsToWord(group){
   }).join('');
   await buildAndDownloadDocx(body, `historial_completo_${safeFileName(group.name)}_${new Date().toISOString().slice(0,10)}.docx`, { nombre: '', curso: group.name });
   showToast('Word con todo el curso exportado (un estudiante por página)');
+}
+
+/* ============ DETALLE DE NOTAS (por qué cada estudiante tiene su nota) ============
+   Para cada nota muestra de dónde sale:
+   - Nota de proceso (creada con "Convertir en nota" desde un proceso de Trabajo en clases): las clases del
+     proceso con asistencia, puntaje por indicador y observaciones. Las notas antiguas sin vínculo se reconocen
+     por tener el mismo nombre que un proceso (se puede cambiar o quitar el vínculo en el detalle).
+   - Nota con rúbrica: la pauta llenada (indicador, nivel alcanzado, descriptor y puntos).
+   - Nota de entregas: cada guía con su estado.
+   - Nota con puntaje directo: puntaje, total y exigencia.
+   Además: adecuaciones, décimas y remediales. En un grupo de notas, el cálculo de la nota sumativa.
+   Se exporta a Word: un documento por estudiante, por grupo de notas (o evaluación) y uno general del curso. */
+
+function gdNorm(t){ return String(t || '').trim().toLowerCase(); }
+// Proceso de Trabajo en clases del que sale la nota (o null)
+function evalProcessLinkInfo(group, ev){
+  if(!ev) return null;
+  if(ev.processLink === '') return null; // quitado a mano
+  if(ev.processLink){
+    const p = (group.processes || []).find(x=> x.id === ev.processLink);
+    return p ? { proc: p, guessed: false } : null;
+  }
+  if(ev.entregaLink || hasRubric(ev) || Number(ev.totalScore) !== 100) return null;
+  const p = (group.processes || []).find(x=> gdNorm(x.name) === gdNorm(ev.name) && (!ev.periodId || !x.periodId || x.periodId === ev.periodId));
+  return p ? { proc: p, guessed: true } : null;
+}
+function processSessionsFor(group, processId){
+  return (group.sessions || []).filter(s=> s.processId === processId)
+    .slice().sort((a,b)=> ((a.date||'') + (a.time||'')).localeCompare((b.date||'') + (b.time||'')));
+}
+
+// Unidades en el orden de Calificaciones: evaluación suelta o grupo de notas (en el lugar de su primera evaluación)
+function gdOrderedUnits(group){
+  const units = getGradingUnits(group);
+  const pos = new Map();
+  getActiveEvaluations(group).forEach((e, i)=>{ const k = e.gradeGroupId ? 'gg:' + e.gradeGroupId : 'ev:' + e.id; if(!pos.has(k)) pos.set(k, i); });
+  units.forEach(u=> u.key = u.type === 'group' ? 'gg:' + u.gradeGroup.id : 'ev:' + u.evals[0].id);
+  return units.sort((a,b)=> (pos.has(a.key) ? pos.get(a.key) : 9999) - (pos.has(b.key) ? pos.get(b.key) : 9999));
+}
+function gdUnitByKey(group, key){ return gdOrderedUnits(group).find(u=> u.key === key) || null; }
+function gdUnitName(u){ return u.type === 'group' ? u.gradeGroup.name : u.evals[0].name; }
+function gdWeightText(u){ return u.weightType === 'weighted' ? `pondera ${u.weightPercent || 0}%` : 'promedio simple'; }
+function gdNota(n){ return n === null || n === undefined ? '-' : n.toFixed(1); }
+function gdOrigenLabel(group, ev){
+  if(ev.entregaLink) return 'Entregas de guías';
+  if(evalProcessLinkInfo(group, ev)) return 'Trabajo en clases (proceso)';
+  if(hasRubric(ev)) return 'Rúbrica';
+  return 'Puntaje ingresado';
+}
+
+/* Bloques neutros (se dibujan en pantalla o en Word):
+   {t:'h', text, lv}  {t:'p', text, b}  {t:'table', head:[], rows:[[]], widths:[]}  {t:'note', text} */
+function gdEvalBlocks(group, ev, sid, top){
+  const B = [];
+  const score = ev.scores ? ev.scores[sid] : null;
+  const params = getEvalParamsForStudent(ev, sid);
+  const nota = computeStudentEvalGrade(ev, sid);
+  const ov = ev.overrides && ev.overrides[sid];
+  const dec = (ev.decimasAplicadas && ev.decimasAplicadas[sid]) || 0;
+  B.push({ t:'h', lv: top ? 2 : 3, text: `${ev.name}${ev.date ? ' (' + formatDate(ev.date) + ')' : ''} — nota ${gdNota(nota)}${top ? ' (' + top + ')' : ''}` });
+  B.push({ t:'p', text: `Origen: ${gdOrigenLabel(group, ev)}. Puntaje ${score === null || score === undefined ? 'sin registrar' : fmtNum(score)} de ${fmtNum(params.totalScore)} · exigencia ${params.exigencia}%${dec && score !== null && score !== undefined ? ` · nota sin décimas ${gdNota(computeChileGrade(score, params.totalScore, params.exigencia))}, más ${dec} décima(s) = ${gdNota(nota)}` : ''}.` });
+  if(ov && ((ov.totalScore !== undefined && ov.totalScore !== null) || (ov.exigencia !== undefined && ov.exigencia !== null))){
+    B.push({ t:'note', text: `Adecuación para este estudiante: puntaje total ${fmtNum(params.totalScore)} (curso ${fmtNum(ev.totalScore)}), exigencia ${params.exigencia}% (curso ${ev.exigencia}%).` });
+  }
+
+  const link = evalProcessLinkInfo(group, ev);
+  if(ev.entregaLink){
+    const entregas = getEntregaLinkedEntregas(group, ev);
+    const total = getEntregaLinkTotal(group, ev);
+    const obt = computeEntregaLinkPoints(group, ev, sid);
+    B.push({ t:'table', head:['Entrega','Fecha','Estado','Puntos'], widths:[3600,1400,2200,1200],
+      rows: entregas.map(e=>{
+        const est = e.estados ? e.estados[sid] : null;
+        return [e.name, e.date ? formatDate(e.date) : '-', est && ENTREGA_ESTADOS[est] ? ENTREGA_ESTADOS[est].label : 'Sin marcar', `${fmtNum(entregaPoints(e, sid))} / ${fmtNum(entregaMaxPts())}`];
+      }) });
+    B.push({ t:'p', text: `Total: ${fmtNum(obt * entregaMaxPts())} de ${fmtNum(total * entregaMaxPts())} puntos → ${fmtNum(score)}% de cumplimiento. ${entregaScaleText()}.` });
+  } else if(link){
+    const sessions = processSessionsFor(group, link.proc.id);
+    const stats = computeStudentStatsForSessions(group, sid, sessions);
+    B.push({ t:'p', text: `Proceso «${link.proc.name}»${link.guessed ? ' (reconocido por el nombre de la nota)' : ''}: ${stats.total} clase(s) registradas, presente en ${stats.presentCount}, ausente en ${stats.absentCount}.` });
+    const rows = [];
+    sessions.forEach(se=>{
+      const entry = (se.entries || []).find(e=> e.studentId === sid);
+      if(!entry) return;
+      const inds = se.indicatorSnapshot || group.indicators;
+      const present = isEntryPresent(entry);
+      let obt = 0, max = 0;
+      const det = [];
+      if(present) inds.forEach(ind=>{
+        const v = entry.cotejo ? entry.cotejo[ind.id] : null;
+        if(v !== null && v !== undefined){ obt += v; max += (ind.levels || 5); det.push(`${ind.name}: ${fmtNum(v)}/${ind.levels || 5}`); }
+      });
+      rows.push([
+        formatDate(se.date) + (se.time ? ' ' + se.time : ''),
+        present ? 'Presente' : 'Ausente',
+        present ? (det.join('; ') || 'Sin indicadores (solo asistencia)') : '-',
+        present && max ? `${fmtNum(obt)} / ${fmtNum(max)}` : '-',
+        entry.observaciones || ''
+      ]);
+    });
+    if(rows.length) B.push({ t:'table', head:['Clase','Asistencia','Indicadores','Puntaje','Observaciones'], widths:[1500,1100,3300,1000,2400], rows });
+    else B.push({ t:'p', text:'No hay clases registradas para este estudiante en el proceso.' });
+    B.push({ t:'p', text: `Total del proceso: ${fmtNum(stats.obtained)} de ${fmtNum(stats.maxPossible)} puntos en las clases con asistencia → ${stats.percent === null ? 'sin datos' : stats.percent + '% de logro'} (este % es el puntaje de la nota, sobre ${fmtNum(ev.totalScore)}). Las ausencias no restan puntaje.` });
+    if(stats.percent !== null && score !== null && score !== undefined && Number(score) !== stats.percent){
+      B.push({ t:'note', text: `Ojo: la nota se calculó con ${fmtNum(score)}%, pero con el registro actual el logro es ${stats.percent}% (se editaron clases después de crear la nota).` });
+    }
+  } else if(hasRubric(ev)){
+    const lv = (ev.rubricLevels && ev.rubricLevels[sid]) || {};
+    let sum = 0, maxSum = 0;
+    const rows = ev.rubric.items.map((it, i)=>{
+      const v = lv[it.id];
+      const has = v !== undefined && v !== null;
+      const L = has ? RUBRIC_LEVELS.find(x=> x.v === v) : null;
+      const lvls = rubricLevelsFor(it);
+      const maxPts = Math.max(...lvls.map(x=> rubricItemPoints(it, x.v)));
+      const pts = has ? rubricItemPoints(it, v) : 0;
+      sum += pts; maxSum += maxPts;
+      return [`${i+1}. ${it.text}${it.grupal ? ' (grupal)' : ''}`, has ? (L ? L.name : String(v)) : 'Sin marcar', has ? (rubricDescOf(it, v) || '') : '', `${fmtNum(pts)} / ${fmtNum(maxPts)}`];
+    });
+    B.push({ t:'table', head:['Indicador','Nivel alcanzado','Descriptor','Puntos'], widths:[3000,1600,3500,1100], rows });
+    B.push({ t:'p', text: `Total de la rúbrica: ${fmtNum(sum)} de ${fmtNum(maxSum)} puntos.${rubricMissing(ev, sid) ? ` ${rubricMissing(ev, sid)} indicador(es) sin marcar cuentan 0.` : ''}` });
+  } else {
+    if(ev.rubricFile) B.push({ t:'note', text: `Tiene una rúbrica adjunta como archivo (${ev.rubricFile.name || 'archivo'}), pero sin niveles marcados en la app: se usa el puntaje ingresado.` });
+  }
+
+  const rem = remedialOfEval(ev);
+  if(rem){
+    const nr = computeStudentEvalGrade(rem, sid);
+    if(nr !== null){
+      const o = remedialOutcome(rem, sid);
+      B.push({ t:'note', text: `Remedial «${rem.name}»: nota ${gdNota(nr)}. ${o && o.anulado ? 'Es menor que la prueba, así que se anula.' : `${remedialModeLabel(rem)}; la prueba queda en ${gdNota(computeStudentEffectiveEvalGrade(ev, sid))}.`}` });
+    }
+  }
+  return B;
+}
+
+function gdUnitBlocks(group, u, sid){
+  const B = [];
+  const nota = computeUnitGrade(u, sid);
+  if(u.type === 'group'){
+    const gg = u.gradeGroup;
+    const base = computeUnitBaseGrade(u, sid);
+    const dec = (gg.decimasAplicadas && gg.decimasAplicadas[sid]) || 0;
+    B.push({ t:'h', lv:2, text: `Grupo de notas «${gg.name}» — nota sumativa ${gdNota(nota)}` });
+    const notas = u.evals.map(e=> ({ e, n: computeStudentEffectiveEvalGrade(e, sid) }));
+    const con = notas.filter(x=> x.n !== null);
+    B.push({ t:'table', head:['Evaluación','Origen','Nota'], widths:[4200,3000,1200],
+      rows: notas.map(x=> [x.e.name, gdOrigenLabel(group, x.e), x.n === null ? 'Pendiente' : gdNota(x.n)]) });
+    B.push({ t:'p', text: `Nota sumativa = promedio de ${con.length} nota(s): (${con.map(x=> gdNota(x.n)).join(' + ') || '-'}) / ${con.length || '-'} = ${gdNota(base)}${dec ? `; más ${dec} décima(s) aplicadas al grupo = ${gdNota(nota)}` : ''}. En el promedio final: ${gdWeightText(u)}.${notas.length > con.length ? ' Las notas pendientes no se consideran.' : ''}` });
+    u.evals.forEach(e=> B.push(...gdEvalBlocks(group, e, sid)));
+  } else {
+    B.push(...gdEvalBlocks(group, u.evals[0], sid, gdWeightText(u)));
+  }
+  return B;
+}
+
+function gdStudentBlocks(group, sid, unitKey){
+  const st = group.students.find(s=> s.id === sid);
+  const units = gdOrderedUnits(group);
+  const fin = computeStudentFinalGrade(group, sid);
+  const B = [];
+  B.push({ t:'h', lv:1, text: `Detalle de calificaciones — ${st ? st.name : ''}` });
+  B.push({ t:'p', text: `Curso: ${group.name}. Generado el ${formatDate(toISODate(new Date()))}.` });
+  const list = unitKey ? units.filter(u=> u.key === unitKey) : units;
+  if(!unitKey){
+    B.push({ t:'table', head:['Nota','Tipo','En el promedio','Nota obtenida'], widths:[3800,2400,1800,1400],
+      rows: units.map(u=> [gdUnitName(u), u.type === 'group' ? 'Grupo de notas (sumativa)' : gdOrigenLabel(group, u.evals[0]), gdWeightText(u), gdNota(computeUnitGrade(u, sid))]) });
+    B.push({ t:'p', b:true, text: `Promedio final: ${gdNota(fin.finalGrade)}` });
+  }
+  list.forEach(u=> B.push(...gdUnitBlocks(group, u, sid)));
+  return B;
+}
+
+/* ---- Pantalla ---- */
+function gdBlocksHtml(B){
+  return B.map(b=>{
+    if(b.t === 'h') return b.lv === 1 ? '' : `<h3 style="margin:${b.lv === 2 ? '16px' : '12px'} 0 4px; font-size:${b.lv === 2 ? '1.02rem' : '0.92rem'}; ${b.lv === 2 ? 'border-top:1px solid var(--border); padding-top:10px;' : ''}">${escapeHtml(b.text)}</h3>`;
+    if(b.t === 'p') return `<p style="margin:4px 0; font-size:0.86rem; ${b.b ? 'font-weight:800;' : ''}">${escapeHtml(b.text)}</p>`;
+    if(b.t === 'note') return `<p class="muted" style="margin:4px 0; font-size:0.8rem; background:var(--primary-light); border:1px solid var(--primary-border); border-radius:8px; padding:6px 8px; color:var(--text);">${escapeHtml(b.text)}</p>`;
+    if(b.t === 'table') return `<div style="overflow-x:auto; margin:6px 0;"><table style="font-size:0.8rem;"><thead><tr>${b.head.map(h=> `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=> `<tr>${r.map(c=> `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    return '';
+  }).join('');
+}
+let gradeDetailCtx = null; // { sid, key }
+function openGradeDetail(sid, key){
+  const group = getActiveGroup();
+  if(!group) return;
+  if(!gdOrderedUnits(group).length){ showToast('Este curso todavía no tiene notas'); return; }
+  gradeDetailCtx = { sid, key: key || '' };
+  renderGradeDetail();
+}
+function renderGradeDetail(){
+  const group = getActiveGroup();
+  if(!group || !gradeDetailCtx) return;
+  const { sid, key } = gradeDetailCtx;
+  const st = group.students.find(s=> s.id === sid);
+  if(!st) return;
+  const units = gdOrderedUnits(group);
+  const idx = group.students.findIndex(s=> s.id === sid);
+  const fin = computeStudentFinalGrade(group, sid);
+  const old = document.getElementById('gradeDetailOverlay');
+  const prevScroll = old ? (old.querySelector('.modal-box') || {}).scrollTop : 0;
+  if(old) old.remove();
+  // Evaluaciones a la vista con origen en un proceso (para poder corregir el vínculo)
+  const visibleEvals = (key ? units.filter(u=> u.key === key) : units).flatMap(u=> u.evals).filter(e=> !e.entregaLink && !hasRubric(e));
+  const procs = getActiveProcesses(group);
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'gradeDetailOverlay';
+  overlay.addEventListener('click', e=>{ if(e.target === overlay) closeGradeDetail(); });
+  overlay.innerHTML = `
+    <div class="modal-box app-font" style="max-width:820px;">
+      <button class="modal-close" onclick="closeGradeDetail()">✕</button>
+      <div class="row" style="gap:6px; align-items:center; margin-bottom:2px;">
+        <button class="btn btn-outline btn-sm" ${idx <= 0 ? 'disabled' : ''} onclick="gradeDetailMove(-1)" title="Estudiante anterior">◀</button>
+        <h2 style="border:none; padding-bottom:0; margin:0; flex:1;">${escapeHtml(st.name)}</h2>
+        <button class="btn btn-outline btn-sm" ${idx >= group.students.length - 1 ? 'disabled' : ''} onclick="gradeDetailMove(1)" title="Estudiante siguiente">▶</button>
+      </div>
+      <div class="muted" style="margin-bottom:8px;">${escapeHtml(group.name)} · Promedio final <strong style="color:${fin.finalGrade !== null && fin.finalGrade < 4 ? 'var(--danger)' : 'var(--primary)'};">${gdNota(fin.finalGrade)}</strong></div>
+      <div class="row" style="gap:6px; margin-bottom:6px;">
+        <select onchange="gradeDetailCtx.key = this.value; renderGradeDetail();" style="width:auto; min-width:200px;">
+          <option value="" ${!key ? 'selected' : ''}>Todas las notas</option>
+          ${units.map(u=> `<option value="${u.key}" ${u.key === key ? 'selected' : ''}>${u.type === 'group' ? '▣ ' : ''}${escapeHtml(gdUnitName(u))} · ${gdNota(computeUnitGrade(u, sid))}</option>`).join('')}
+        </select>
+        <button class="btn btn-ink btn-sm" onclick="exportGradeDetailStudentWord('${sid}')">⬇️ Word de ${escapeHtml(st.name.split(' ')[0])}</button>
+        ${key ? `<button class="btn btn-outline btn-sm" onclick="exportGradeDetailUnitWord('${key}')">⬇️ Word de esta nota (todo el curso)</button>` : ''}
+      </div>
+      ${gdBlocksHtml(gdStudentBlocks(group, sid, key))}
+      ${visibleEvals.length && procs.length ? `
+      <details style="margin-top:14px;">
+        <summary class="muted" style="cursor:pointer; font-size:0.82rem;">🔗 ¿Una nota salió de un proceso de Trabajo en clases? Corregir el vínculo</summary>
+        <p class="muted" style="font-size:0.78rem; margin:6px 0;">Las notas creadas con «🎯 Convertir en nota» quedan vinculadas a su proceso. Las más antiguas se reconocen por el nombre; si no calza, elige aquí el proceso. Esto solo cambia el detalle que se muestra; la nota no cambia.</p>
+        ${visibleEvals.map(e=>{
+          const li = evalProcessLinkInfo(group, e);
+          return `<div class="row" style="gap:6px; margin:4px 0; align-items:center;"><span style="flex:1; font-size:0.84rem;">${escapeHtml(e.name)}</span>
+            <select style="width:auto;" onchange="setEvalProcessLink('${e.id}', this.value)">
+              <option value="" ${!li ? 'selected' : ''}>Sin proceso (puntaje ingresado)</option>
+              ${procs.map(p=> `<option value="${p.id}" ${li && li.proc.id === p.id ? 'selected' : ''}>📂 ${escapeHtml(p.name)}</option>`).join('')}
+            </select>
+            ${li ? `<button class="btn btn-outline btn-sm" onclick="refreshProcessGrade('${e.id}')" title="Recalcular el puntaje de todo el curso con el registro actual del proceso">↻ Recalcular</button>` : ''}
+          </div>`;
+        }).join('')}
+      </details>` : ''}
+    </div>`;
+  document.body.appendChild(overlay);
+  if(prevScroll){ const mb = overlay.querySelector('.modal-box'); if(mb) mb.scrollTop = prevScroll; }
+}
+function closeGradeDetail(){
+  const o = document.getElementById('gradeDetailOverlay');
+  if(o) o.remove();
+  gradeDetailCtx = null;
+}
+function gradeDetailMove(d){
+  const group = getActiveGroup();
+  const i = group.students.findIndex(s=> s.id === gradeDetailCtx.sid);
+  const nx = group.students[i + d];
+  if(!nx) return;
+  gradeDetailCtx.sid = nx.id;
+  renderGradeDetail();
+  const mb = document.querySelector('#gradeDetailOverlay .modal-box'); if(mb) mb.scrollTop = 0;
+}
+function setEvalProcessLink(evalId, pid){
+  const group = getActiveGroup();
+  const ev = group.evaluations.find(e=> e.id === evalId);
+  if(!ev) return;
+  ev.processLink = pid || '';
+  saveState();
+  renderGradeDetail();
+  showToast(pid ? 'Nota vinculada al proceso' : 'Vínculo con el proceso quitado');
+}
+function refreshProcessGrade(evalId){
+  const group = getActiveGroup();
+  const ev = group.evaluations.find(e=> e.id === evalId);
+  const li = evalProcessLinkInfo(group, ev);
+  if(!ev || !li) return;
+  if(!confirm(`¿Recalcular los puntajes de «${ev.name}» para todo el curso con el registro actual del proceso «${li.proc.name}»? Se reemplazan los puntajes guardados de esta nota.`)) return;
+  const sessions = processSessionsFor(group, li.proc.id);
+  if(!ev.scores) ev.scores = {};
+  group.students.forEach(s=>{
+    const stats = computeStudentStatsForSessions(group, s.id, sessions);
+    ev.scores[s.id] = stats.percent === null ? null : stats.percent;
+  });
+  ev.processLink = li.proc.id;
+  saveState();
+  renderGradeDetail();
+  renderMain();
+  showToast('Puntajes recalculados desde el proceso');
+}
+
+/* ---- Word ---- */
+function gdBlocksWord(B){
+  return B.map(b=>{
+    if(b.t === 'h') return wordHeading(b.text, b.lv === 1 ? 30 : b.lv === 2 ? 25 : 23);
+    if(b.t === 'p') return b.b ? `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${xmlEscapeWord(b.text)}</w:t></w:r></w:p>` : wordParagraph(b.text);
+    if(b.t === 'note') return `<w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">${xmlEscapeWord(b.text)}</w:t></w:r></w:p>`;
+    if(b.t === 'table') return wordTable(b.head, b.rows, b.widths) + '<w:p/>';
+    return '';
+  }).join('');
+}
+function gdToday(){ return new Date().toISOString().slice(0,10); }
+function gdNeedsZip(){ if(typeof JSZip === 'undefined'){ showToast('Se necesita conexión a internet para exportar a Word.'); return true; } return false; }
+
+async function exportGradeDetailStudentWord(sid){
+  if(gdNeedsZip()) return;
+  const group = getActiveGroup();
+  const st = group.students.find(s=> s.id === sid);
+  if(!st) return;
+  await buildAndDownloadDocx(gdBlocksWord(gdStudentBlocks(group, sid)), `detalle_notas_${safeFileName(st.name)}_${gdToday()}.docx`, { nombre: st.name, curso: group.name });
+  showToast('Detalle de notas de ' + st.name + ' exportado');
+}
+// Un Word por estudiante, todos juntos en un ZIP
+async function exportGradeDetailAllStudentsZip(){
+  if(gdNeedsZip()) return;
+  const group = getActiveGroup();
+  if(!group.students.length){ showToast('No hay estudiantes en este curso'); return; }
+  showToast('Generando un Word por estudiante…');
+  const zip = new JSZip();
+  const used = new Set();
+  for(const s of group.students){
+    let n = `detalle_notas_${safeFileName(s.name)}.docx`;
+    if(used.has(n)) n = n.replace('.docx', '_' + s.id.slice(-4) + '.docx');
+    used.add(n);
+    zip.file(n, await buildDocxBlob(gdBlocksWord(gdStudentBlocks(group, s.id)), { nombre: s.name, curso: group.name }));
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `detalle_notas_por_estudiante_${safeFileName(group.name)}_${gdToday()}.zip`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(url), 2000);
+  showToast(`${group.students.length} documento(s) en un ZIP`);
+}
+// Un grupo de notas (o una evaluación suelta): resumen del curso + el detalle de cada estudiante (una página cada uno)
+async function exportGradeDetailUnitWord(key){
+  if(gdNeedsZip()) return;
+  const group = getActiveGroup();
+  const u = gdUnitByKey(group, key);
+  if(!u){ showToast('No se encontró esa nota'); return; }
+  showToast('Generando Word de «' + gdUnitName(u) + '»…');
+  const head = ['Estudiante'].concat(u.type === 'group' ? u.evals.map(e=> e.name).concat(['Sumativa']) : ['Puntaje', 'Nota']);
+  const rows = group.students.map(s=>{
+    if(u.type === 'group') return [s.name].concat(u.evals.map(e=> gdNota(computeStudentEffectiveEvalGrade(e, s.id)))).concat([gdNota(computeUnitGrade(u, s.id))]);
+    const e = u.evals[0]; const sc = e.scores ? e.scores[s.id] : null;
+    return [s.name, sc === null || sc === undefined ? '-' : `${fmtNum(sc)} / ${fmtNum(getEvalParamsForStudent(e, s.id).totalScore)}`, gdNota(computeUnitGrade(u, s.id))];
+  });
+  const w0 = 3000, wr = Math.max(700, Math.floor(6400 / (head.length - 1)));
+  let body = wordHeading(`${u.type === 'group' ? 'Grupo de notas' : 'Evaluación'} «${gdUnitName(u)}» — ${group.name}`, 30);
+  body += wordParagraph(`Resumen del curso (${gdWeightText(u)} en el promedio final). Generado el ${formatDate(toISODate(new Date()))}.`);
+  body += wordTable(head, rows, [w0].concat(head.slice(1).map(()=> wr)));
+  group.students.forEach(s=>{
+    body += wordPageBreak();
+    body += wordHeading(s.name, 28);
+    body += gdBlocksWord(gdUnitBlocks(group, u, s.id));
+  });
+  await buildAndDownloadDocx(body, `detalle_${safeFileName(gdUnitName(u))}_${safeFileName(group.name)}_${gdToday()}.docx`, { nombre: '', curso: group.name });
+  showToast('Word de «' + gdUnitName(u) + '» exportado');
+}
+// General del curso: tabla de todas las notas + el detalle completo de cada estudiante (una página cada uno)
+async function exportGradeDetailCourseWord(){
+  if(gdNeedsZip()) return;
+  const group = getActiveGroup();
+  const units = gdOrderedUnits(group);
+  if(!units.length || !group.students.length){ showToast('No hay notas para exportar'); return; }
+  showToast('Generando Word general del curso…');
+  const head = ['Estudiante'].concat(units.map(u=> gdUnitName(u))).concat(['Promedio final']);
+  const rows = group.students.map(s=> [s.name].concat(units.map(u=> gdNota(computeUnitGrade(u, s.id)))).concat([gdNota(computeStudentFinalGrade(group, s.id).finalGrade)]));
+  const wr = Math.max(600, Math.floor(7000 / (units.length + 1)));
+  let body = wordHeading(`Detalle de calificaciones — ${group.name}`, 32);
+  body += wordParagraph(`Generado el ${formatDate(toISODate(new Date()))}. Cada grupo de notas aparece como su nota sumativa. ${units.map(u=> `${gdUnitName(u)}: ${gdWeightText(u)}`).join(' · ')}.`);
+  body += wordTable(head, rows, [2600].concat(units.map(()=> wr)).concat([wr]));
+  group.students.forEach(s=>{
+    body += wordPageBreak();
+    body += gdBlocksWord(gdStudentBlocks(group, s.id));
+  });
+  await buildAndDownloadDocx(body, `detalle_notas_curso_${safeFileName(group.name)}_${gdToday()}.docx`, { nombre: '', curso: group.name });
+  showToast('Word general del curso exportado');
+}
+function openGradeDetailExportMenu(){
+  const group = getActiveGroup();
+  const units = gdOrderedUnits(group);
+  const old = document.getElementById('gdExportOverlay'); if(old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'gdExportOverlay';
+  overlay.addEventListener('click', e=>{ if(e.target === overlay) overlay.remove(); });
+  overlay.innerHTML = `
+    <div class="modal-box app-font">
+      <button class="modal-close" onclick="document.getElementById('gdExportOverlay').remove()">✕</button>
+      <h2 style="border:none; padding-bottom:0;">📄 Detalle de notas en Word</h2>
+      <p class="muted" style="font-size:0.84rem;">Incluye de dónde sale cada nota: el registro de trabajo en clases, la rúbrica llenada, las entregas, adecuaciones, décimas y remediales.</p>
+      <p style="font-weight:700; margin:10px 0 4px;">General del curso</p>
+      <button class="btn btn-ink btn-sm" onclick="exportGradeDetailCourseWord()">⬇️ Un documento con todo el curso</button>
+      <p style="font-weight:700; margin:12px 0 4px;">Por estudiante</p>
+      <div class="row" style="gap:6px;">
+        <button class="btn btn-ink btn-sm" onclick="exportGradeDetailAllStudentsZip()">📦 Un Word por estudiante (ZIP)</button>
+        <select id="gdExpStudent" style="width:auto;">${group.students.map(s=> `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}</select>
+        <button class="btn btn-outline btn-sm" onclick="exportGradeDetailStudentWord(document.getElementById('gdExpStudent').value)">⬇️ Solo este estudiante</button>
+      </div>
+      <p style="font-weight:700; margin:12px 0 4px;">Por grupo de notas o evaluación</p>
+      <div class="row" style="gap:6px;">
+        <select id="gdExpUnit" style="width:auto;">${units.map(u=> `<option value="${u.key}">${u.type === 'group' ? '▣ ' : ''}${escapeHtml(gdUnitName(u))}</option>`).join('')}</select>
+        <button class="btn btn-outline btn-sm" onclick="exportGradeDetailUnitWord(document.getElementById('gdExpUnit').value)">⬇️ Exportar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
 }
 
 /* ============ EXPORTAR TODO EL CURSO ============ */
