@@ -2078,6 +2078,12 @@ function computeStudentStatsForSessions(group, studentId, sessions){
   const percent = maxPossible > 0 ? Math.round((obtained / maxPossible) * 100) : null;
   return { presentCount, absentCount, total, obtained, maxPossible, percent };
 }
+// Nota de Trabajo en clases: escala 1.0-7.0 con 60% de exigencia sobre el puntaje obtenido/posible
+function notaTrabajo(stats){
+  if(!stats || !stats.maxPossible) return null;
+  return computeChileGrade(stats.obtained, stats.maxPossible, 60);
+}
+function notaTrabajoTxt(stats){ const n = notaTrabajo(stats); return n === null ? '-' : n.toFixed(1); }
 function computeStudentStats(group, studentId){
   return computeStudentStatsForSessions(group, studentId, getActiveSessions(group));
 }
@@ -3358,6 +3364,7 @@ function openStudentDetail(studentId){
       <div style="text-align:center; font-size:1.4rem; font-weight:800; color:var(--primary); font-family:'Manrope',sans-serif;">
         ${percent === null ? 'Sin datos aún' : percent + '% de logro en clases'}
       </div>
+      ${notaTrabajo(stats) !== null ? `<div style="text-align:center; font-size:1.05rem; font-weight:700; color:${notaTrabajo(stats) < 4 ? 'var(--danger)' : 'var(--text)'};">Nota ${notaTrabajoTxt(stats)} <span class="muted" style="font-weight:400; font-size:0.82rem;">(60% de exigencia)</span></div>` : ''}
       <hr class="divider">
       <p class="muted" style="margin-bottom:4px; font-weight:600;">Trabajo en clases</p>
       <div class="stat-row"><span>Clases registradas</span><strong>${stats.total}</strong></div>
@@ -5071,6 +5078,7 @@ function renderHistorial(group){
         <div class="row" style="gap:6px;">
           <button class="btn btn-ink btn-sm" id="exportBtn" title="Con internet: .xlsx con colores. Sin internet: .csv simple">⬇️ Excel</button>
           <button class="btn btn-outline btn-sm" onclick="exportHistorialToWord(getActiveGroup())">⬇️ Word</button>
+          <button class="btn btn-outline btn-sm" onclick="openMoverClases()" title="Mover clases registradas en el curso equivocado">↪️ Mover a otro curso</button>
         </div>
       </div>
       ${sinProcesoCount > 0 ? `<p class="muted" style="color:var(--danger); margin-top:6px; margin-bottom:0;">⚠️ ${sinProcesoCount} clase(s) sin proceso asignado</p>` : (sessions.length > 0 ? '<p class="muted" style="color:var(--success); margin-top:6px; margin-bottom:0;">✅ Todas las clases tienen un proceso asignado</p>' : '')}
@@ -5130,7 +5138,7 @@ function renderHistorial(group){
     <div class="card app-font">
       <h2>Resumen por estudiante (Trabajo en clases)</h2>
       <table>
-        <thead><tr><th>Estudiante</th><th>Presente</th><th>Ausente</th><th>% de logro</th></tr></thead>
+        <thead><tr><th>Estudiante</th><th>Presente</th><th>Ausente</th><th>% de logro</th><th>Nota (60%)</th></tr></thead>
         <tbody>
           ${group.students.map(s=>{
             const stats = computeStudentStatsForSessions(group, s.id, sessions);
@@ -5143,6 +5151,7 @@ function renderHistorial(group){
                 <td style="font-weight:700; color:${deficiente ? 'var(--danger)' : 'var(--text)'};">
                   ${stats.percent !== null ? stats.percent + '%' : '-'}${deficiente ? ' ⚠️' : ''}
                 </td>
+                <td style="font-weight:700; color:${notaTrabajo(stats) !== null && notaTrabajo(stats) < 4 ? 'var(--danger)' : 'var(--text)'};">${notaTrabajoTxt(stats)}</td>
               </tr>
             `;
           }).join('')}
@@ -5154,6 +5163,209 @@ function renderHistorial(group){
   `;
 
   document.getElementById('exportBtn').addEventListener('click', ()=> exportGroupToExcel(group));
+}
+
+/* ============ MOVER CLASES A OTRO CURSO ============ */
+// Para clases registradas por error en otro curso (ej. Matemática en vez de Física) con los mismos estudiantes.
+// Empareja estudiantes por nombre (sin tildes, sin mayúsculas, en cualquier orden de palabras) e indicadores por nombre.
+let moverClasesState = null;
+function mcNorm(name){
+  return (name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function mcTokens(name){ return mcNorm(name).split(' ').filter(Boolean).sort().join(' '); }
+function mcAutoMatch(srcStudent, destStudents){
+  const n = mcNorm(srcStudent.name);
+  let m = destStudents.find(d=> mcNorm(d.name) === n);
+  if(m) return m.id;
+  const t = mcTokens(srcStudent.name);
+  m = destStudents.find(d=> mcTokens(d.name) === t);
+  return m ? m.id : '';
+}
+function openMoverClases(){
+  const group = getActiveGroup();
+  if(!group) return;
+  const others = state.groups.filter(g=> g.id !== group.id);
+  if(others.length === 0){ showToast('No hay otro curso al que mover clases'); return; }
+  moverClasesState = { srcId: group.id, destId: others[0].id, selected: new Set(), map: {}, processId: '' };
+  renderMoverClases();
+}
+function closeMoverClases(){
+  const o = document.getElementById('moverClasesOverlay');
+  if(o) o.remove();
+  moverClasesState = null;
+}
+function mcReadForm(){
+  const st = moverClasesState; if(!st) return;
+  const destSel = document.getElementById('mcDest');
+  if(destSel && destSel.value !== st.destId){ st.destId = destSel.value; st.map = {}; st.processId = ''; }
+  const procSel = document.getElementById('mcProc');
+  if(procSel) st.processId = procSel.value;
+  document.querySelectorAll('.mc-sess').forEach(cb=>{ if(cb.checked) st.selected.add(cb.value); else st.selected.delete(cb.value); });
+  document.querySelectorAll('.mc-map').forEach(sel=>{ st.map[sel.dataset.sid] = sel.value; });
+}
+function mcRefresh(){ mcReadForm(); renderMoverClases(); }
+function mcSelectAll(flag){
+  document.querySelectorAll('.mc-sess').forEach(cb=>{ cb.checked = flag; });
+  mcRefresh();
+}
+function renderMoverClases(){
+  const st = moverClasesState; if(!st) return;
+  const src = state.groups.find(g=> g.id === st.srcId);
+  const dest = state.groups.find(g=> g.id === st.destId);
+  if(!src || !dest){ closeMoverClases(); return; }
+  const others = state.groups.filter(g=> g.id !== src.id);
+  const sessions = getActiveSessions(src).slice().sort((a,b)=> (b.date+b.time).localeCompare(a.date+a.time));
+  const destKeys = new Set((dest.sessions || []).map(s=> s.date + '|' + s.time));
+
+  // Estudiantes que aparecen en las clases elegidas
+  const involved = new Set();
+  sessions.filter(s=> st.selected.has(s.id)).forEach(s=> (s.entries || []).forEach(e=> involved.add(e.studentId)));
+  const involvedStudents = src.students.filter(s=> involved.has(s.id));
+  involvedStudents.forEach(s=>{ if(st.map[s.id] === undefined) st.map[s.id] = mcAutoMatch(s, dest.students); });
+  const unmatched = involvedStudents.filter(s=> !st.map[s.id]);
+  const matchedCount = involvedStudents.length - unmatched.length;
+  const destProcs = (dest.processes || []).filter(p=> !state.activePeriodId || !p.periodId || p.periodId === state.activePeriodId);
+
+  const studentOptions = (sel)=> `<option value="">— Omitir (no se traspasa) —</option><option value="__new__" ${sel === '__new__' ? 'selected' : ''}>➕ Agregar como estudiante nuevo</option>` +
+    dest.students.slice().sort((a,b)=> a.name.localeCompare(b.name)).map(d=> `<option value="${d.id}" ${sel === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`).join('');
+
+  let overlay = document.getElementById('moverClasesOverlay');
+  const scroll = overlay ? overlay.querySelector('.modal-box').scrollTop : 0;
+  if(!overlay){
+    overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'moverClasesOverlay';
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML = `
+    <div class="modal-box app-font" style="max-width:560px;">
+      <button class="modal-close" onclick="closeMoverClases()">✕</button>
+      <h2 style="border:none; padding-bottom:0;">Mover clases a otro curso</h2>
+      <p class="muted" style="margin-top:4px;">Desde <strong>${escapeHtml(src.name)}</strong>. Las clases elegidas se quitan de este curso y quedan en el curso de destino, con su asistencia, puntajes y observaciones.</p>
+
+      <label style="margin-top:10px;">Curso de destino</label>
+      <select id="mcDest" onchange="mcRefresh()">
+        ${others.map(g=> `<option value="${g.id}" ${g.id === dest.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
+      </select>
+
+      <label style="margin-top:10px;">Proceso en el curso de destino</label>
+      <select id="mcProc">
+        <option value="">Sin proceso (lo asignas después)</option>
+        ${destProcs.map(p=> `<option value="${p.id}" ${st.processId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+      </select>
+
+      <div class="flex-between" style="margin-top:14px;">
+        <strong>Clases a mover (${st.selected.size} de ${sessions.length})</strong>
+        <span class="row" style="gap:6px;">
+          <button class="btn btn-outline btn-sm" onclick="mcSelectAll(true)">Todas</button>
+          <button class="btn btn-outline btn-sm" onclick="mcSelectAll(false)">Ninguna</button>
+        </span>
+      </div>
+      <div style="max-height:240px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:6px 10px; margin-top:6px;">
+        ${sessions.length === 0 ? '<div class="muted">No hay clases en el periodo activo.</div>' : sessions.map(s=>{
+          const proc = s.processId ? (src.processes || []).find(p=> p.id === s.processId) : null;
+          const pres = (s.entries || []).filter(e=> isEntryPresent(e)).length;
+          const clash = destKeys.has(s.date + '|' + s.time);
+          return `<label style="display:flex; gap:8px; align-items:flex-start; padding:5px 0; border-bottom:1px solid var(--border); font-weight:400;">
+            <input type="checkbox" class="mc-sess" value="${s.id}" ${st.selected.has(s.id) ? 'checked' : ''} onchange="mcRefresh()" style="width:auto; margin-top:3px;">
+            <span>${formatDate(s.date)} · ${escapeHtml(s.time || '')} hrs · ${pres} presente(s)${proc ? ` · 📂 ${escapeHtml(proc.name)}` : ''}${clash ? ' <span style="color:var(--danger);">· ⚠️ el destino ya tiene una clase a esa fecha y hora</span>' : ''}</span>
+          </label>`;
+        }).join('')}
+      </div>
+
+      ${st.selected.size ? `
+      <div style="margin-top:14px;">
+        <strong>Estudiantes</strong>
+        <p class="muted" style="margin:4px 0 0;">✅ ${matchedCount} de ${involvedStudents.length} emparejados automáticamente por nombre.</p>
+        ${unmatched.length ? `
+          <p class="muted" style="color:var(--danger); margin:6px 0 4px;">⚠️ ${unmatched.length} sin pareja en ${escapeHtml(dest.name)}. Elige a quién corresponde cada uno:</p>
+          ${unmatched.map(s=> `<div style="margin-bottom:6px;"><div style="font-size:0.88rem;">${escapeHtml(s.name)}</div>
+            <select class="mc-map" data-sid="${s.id}" onchange="mcRefresh()">${studentOptions(st.map[s.id])}</select></div>`).join('')}
+        ` : ''}
+        ${involvedStudents.some(s=> st.map[s.id] && st.map[s.id] !== '__new__' && !unmatched.includes(s)) ? `
+          <details style="margin-top:6px;"><summary class="muted" style="cursor:pointer;">Revisar emparejamiento automático</summary>
+            ${involvedStudents.filter(s=> !unmatched.includes(s)).map(s=> `<div style="margin:6px 0;"><div style="font-size:0.88rem;">${escapeHtml(s.name)} →</div>
+              <select class="mc-map" data-sid="${s.id}" onchange="mcRefresh()">${studentOptions(st.map[s.id])}</select></div>`).join('')}
+          </details>` : ''}
+      </div>` : ''}
+
+      <p class="muted" style="font-size:0.78rem; margin-top:12px;">Los indicadores se emparejan por nombre; los que no existan en el destino se copian a su banco. Entregas, bitácora y décimas no se mueven.</p>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn btn-accent btn-sm" onclick="confirmMoverClases()" ${st.selected.size ? '' : 'disabled'}>Mover ${st.selected.size} clase(s)</button>
+        <button class="btn btn-outline btn-sm" onclick="closeMoverClases()">Cancelar</button>
+      </div>
+    </div>`;
+  overlay.querySelector('.modal-box').scrollTop = scroll;
+}
+function confirmMoverClases(){
+  mcReadForm();
+  const st = moverClasesState; if(!st) return;
+  const src = state.groups.find(g=> g.id === st.srcId);
+  const dest = state.groups.find(g=> g.id === st.destId);
+  if(!src || !dest || st.selected.size === 0) return;
+  const toMove = src.sessions.filter(s=> st.selected.has(s.id));
+  const destKeys = new Set((dest.sessions || []).map(s=> s.date + '|' + s.time));
+  const clashes = toMove.filter(s=> destKeys.has(s.date + '|' + s.time)).length;
+  const omitted = new Set();
+  toMove.forEach(s=> (s.entries || []).forEach(e=>{ if(!st.map[e.studentId]) omitted.add(e.studentId); }));
+  let msg = `¿Mover ${toMove.length} clase(s) de "${src.name}" a "${dest.name}"?\n\nSe quitarán de "${src.name}".`;
+  if(omitted.size) msg += `\n\n⚠️ ${omitted.size} estudiante(s) quedan como "Omitir": sus registros en esas clases se perderán.`;
+  if(clashes) msg += `\n\n⚠️ ${clashes} clase(s) coinciden en fecha y hora con una clase que ya existe en el destino; quedarán las dos.`;
+  if(!confirm(msg)) return;
+
+  if(!dest.students) dest.students = [];
+  if(!dest.indicators) dest.indicators = [];
+  if(!dest.sessions) dest.sessions = [];
+
+  // Estudiantes
+  const sMap = new Map();
+  Object.keys(st.map).forEach(sid=>{
+    const v = st.map[sid];
+    if(!v) return;
+    if(v === '__new__'){
+      const orig = src.students.find(s=> s.id === sid);
+      if(!orig) return;
+      const ns = { ...orig, id: uid() };
+      dest.students.push(ns);
+      sMap.set(sid, ns.id);
+    } else sMap.set(sid, v);
+  });
+
+  // Indicadores (por nombre; si no existe se copia al banco del destino)
+  const iMap = new Map();
+  const mapInd = (ind)=>{
+    if(iMap.has(ind.id)) return iMap.get(ind.id);
+    let ex = dest.indicators.find(d=> mcNorm(d.name) === mcNorm(ind.name));
+    if(!ex){
+      const full = (src.indicators || []).find(i=> i.id === ind.id) || ind;
+      ex = { ...full, id: uid() };
+      dest.indicators.push(ex);
+    }
+    iMap.set(ind.id, ex.id);
+    return ex.id;
+  };
+
+  toMove.forEach(s=>{
+    const snap = s.indicatorSnapshot ? s.indicatorSnapshot.map(ind=> ({ ...ind, id: mapInd(ind) })) : s.indicatorSnapshot;
+    if(!s.indicatorSnapshot){ Object.values(s.entries || []).forEach(e=> Object.keys(e.cotejo || {}).forEach(id=>{ const ind = src.indicators.find(i=> i.id === id); if(ind) mapInd(ind); })); }
+    const entries = (s.entries || []).filter(e=> sMap.has(e.studentId)).map(e=>{
+      const cot = {};
+      Object.keys(e.cotejo || {}).forEach(id=>{ cot[iMap.get(id) || id] = e.cotejo[id]; });
+      return { ...e, studentId: sMap.get(e.studentId), cotejo: cot };
+    });
+    const teams = s.teamsSnapshot && s.teamsSnapshot.teams ? {
+      ...s.teamsSnapshot,
+      teams: s.teamsSnapshot.teams.map(t=> ({ ...t, members: (t.members || []).filter(m=> sMap.has(m)).map(m=> sMap.get(m)) }))
+    } : (s.teamsSnapshot || null);
+    dest.sessions.push({ ...s, id: uid(), entries, indicatorSnapshot: snap, processId: st.processId || null, teamSetId: null, teamsSnapshot: teams });
+  });
+  src.sessions = src.sessions.filter(s=> !st.selected.has(s.id));
+
+  const n = toMove.length, destName = dest.name;
+  closeMoverClases();
+  saveState();
+  renderAll();
+  showToast(`${n} clase(s) movida(s) a "${destName}"`);
 }
 
 function deleteSession(id){
@@ -13499,7 +13711,7 @@ function addAsistenciaSheet(workbook, group){
 
   // Hoja liviana con el resumen por estudiante (una sola fila cada uno)
   const wsSummary = workbook.addWorksheet('Asistencia - Resumen');
-  ['Estudiante','Presentes','Ausentes','Obtenido','Posible','% Logro'].forEach((h,i)=>{
+  ['Estudiante','Presentes','Ausentes','Obtenido','Posible','% Logro','Nota (60%)'].forEach((h,i)=>{
     const cell = wsSummary.getCell(1, i+1);
     cell.value = h;
     cell.font = { bold:true, color:{argb:'FFFFFFFF'} };
@@ -13514,9 +13726,14 @@ function addAsistenciaSheet(workbook, group){
     wsSummary.getCell(row,4).value = stats.obtained;
     wsSummary.getCell(row,5).value = stats.maxPossible;
     wsSummary.getCell(row,6).value = stats.percent === null ? '' : stats.percent + '%';
+    // Nota con fórmula real (escala 1.0-7.0, 60% de exigencia) para que siga siendo editable
+    if(stats.maxPossible > 0){
+      wsSummary.getCell(row,7).value = { formula: `ROUND(IF(D${row}/E${row}<=0.6,1+3*(D${row}/E${row})/0.6,4+3*(D${row}/E${row}-0.6)/0.4),1)`, result: notaTrabajo(stats) };
+      wsSummary.getCell(row,7).numFmt = '0.0';
+    }
   });
   wsSummary.getColumn(1).width = 26;
-  for(let c=2;c<=6;c++){ wsSummary.getColumn(c).width = 12; }
+  for(let c=2;c<=7;c++){ wsSummary.getColumn(c).width = 12; }
 
   return true;
 }
@@ -14020,6 +14237,7 @@ function buildStudentHistoryBody(group, student, opts){
       ['Ausente', String(stats.absentCount)],
       ['Puntaje obtenido', `${stats.obtained} / ${stats.maxPossible}`],
       ['% de logro', stats.percent !== null ? stats.percent + '%' : '-'],
+      ['Nota trabajo en clases (60% exigencia)', notaTrabajoTxt(stats)],
       ['Décimas (acumuladas / aplicadas)', `${decimasTotal} / ${decimasApplied}`],
       ['Puntos (ganados / canjeados / disponibles)', `${computeStudentPuntosTotal(group, studentId)} / ${computeStudentPuntosRedeemed(group, studentId)} / ${computeStudentPuntosAvailable(group, studentId)}`],
       ['Promedio final (calificaciones)', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-'],
@@ -14229,6 +14447,7 @@ async function exportAllToExcelPerStudent(group){
     writeRow(['Ausente', stats.absentCount]);
     writeRow(['Puntaje obtenido', `${stats.obtained} / ${stats.maxPossible}`]);
     writeRow(['% de logro', stats.percent !== null ? stats.percent + '%' : '-']);
+    writeRow(['Nota trabajo en clases (60% exigencia)', notaTrabajoTxt(stats)]);
     writeRow(['Décimas (acumuladas / aplicadas)', `${decimasTotal} / ${decimasApplied}`]);
     writeRow(['Promedio final', gradeResult.finalGrade !== null ? gradeResult.finalGrade.toFixed(1) : '-']);
     row += 1;

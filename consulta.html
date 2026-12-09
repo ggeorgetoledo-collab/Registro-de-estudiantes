@@ -290,6 +290,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const obt = clasesF.reduce((s,c)=> s + (c.p ? (c.o || 0) : 0), 0);
     const max = clasesF.reduce((s,c)=> s + (c.p ? (c.m || 0) : 0), 0);
     const logro = max > 0 ? Math.round(obt / max * 100) : null;
+    const notaClases = max > 0 ? (r=>{ const n = r <= 0.6 ? 1 + 3*r/0.6 : 4 + 3*(r-0.6)/0.4; return Math.round(Math.min(7, Math.max(1, n))*10)/10; })(obt/max) : null;
     const asistPct = totalClases ? Math.round(presentes / totalClases * 100) : null;
 
     // Calificaciones (agrupadas por grupo de notas)
@@ -401,7 +402,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Asistencia y trabajo en clases
     const clases = clasesF.slice().reverse();
     html += `<div class="card"><h2>📝 Asistencia y trabajo en clases</h2>
-      <div class="summary"><span>Presente <strong>${presentes}</strong> de <strong>${totalClases}</strong> clases</span>${logro !== null ? `<span>Logro <strong>${logro}%</strong> (${num(obt)} de ${num(max)} pts)</span>` : ''}</div>`;
+      <div class="summary"><span>Presente <strong>${presentes}</strong> de <strong>${totalClases}</strong> clases</span>${logro !== null ? `<span>Logro <strong>${logro}%</strong> (${num(obt)} de ${num(max)} pts)</span><span>Nota <strong>${num(notaClases.toFixed(1))}</strong> (60% de exigencia)</span>` : ''}</div>`;
     const claseRow = c=>{
       const head = `<div class="main"><div class="title">${fdate(c.d)}${c.h ? ' · ' + esc(c.h) : ''}</div>${c.p && c.m ? `<div class="sub">Puntaje ${num(c.o)} de ${num(c.m)}${c.ind && c.ind.length > 1 ? '<span class="more"> · ver detalle ▾</span>' : ''}</div>` : ''}${c.obs ? `<div class="obs">${esc(c.obs)}</div>` : ''}</div>
       <span class="chip ${c.p ? 'ok' : 'bad'}">${c.p ? 'Presente' : 'Ausente'}</span>`;
@@ -513,7 +514,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <p class="note">🔒 Este enlace es personal: no lo compartas ni prestes tu tarjeta.<br>Si la perdiste, avísale a tu profesor para que te entregue una nueva.<br>Si ves algo que no corresponde, conversa con tu profesor.</p>`;
     const SECCIONES = [
       { v: 'notas', ic: '🎯', t: 'Notas', sub: proc ? 'Promedio ' + nota(final) : 'Promedio final ' + nota(final), html: notasHtml, unidad: true },
-      { v: 'clases', ic: '📝', t: 'Trabajo en clases', sub: totalClases ? (logro !== null ? 'Logro ' + logro + '% · ' : '') + 'asistencia ' + asistPct + '%' : 'Sin clases', html: clasesHtml, unidad: true },
+      { v: 'clases', ic: '📝', t: 'Trabajo en clases', sub: totalClases ? (logro !== null ? 'Logro ' + logro + '% · Nota ' + num(notaClases.toFixed(1)) + ' · ' : '') + 'asistencia ' + asistPct + '%' : 'Sin clases', html: clasesHtml, unidad: true },
       { v: 'entregas', ic: '📥', t: 'Entregas', sub: entPend ? entPend + ' pendiente(s)' : (entregas.length ? 'Al día' : 'Sin entregas'), html: entregasHtml, unidad: true },
       { v: 'decimas', ic: '➕', t: 'Décimas', sub: num(dec.disponibles) + ' por aplicar', html: decimasHtml },
       { v: 'puntos', ic: '⭐', t: 'Puntos', sub: num(puntos.disponibles) + ' disponibles', html: puntosHtml },
