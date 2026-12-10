@@ -11087,6 +11087,20 @@ function toggleGradeGroupCollapse(gradeGroupId){
   renderCalificaciones(getActiveGroup());
 }
 
+// Resumen de notas: cada grupo de notas es una columna (sumativa) que se despliega al lado como menú.
+// Parten plegados; se recuerda cuáles abriste. Se abre/cierra sin redibujar la pantalla (no pierde el scroll).
+const resumenExpandedGG = (()=>{ try{ return new Set(JSON.parse(localStorage.getItem('gg_resumen_expanded') || '[]')); }catch(e){ return new Set(); } })();
+function toggleResumenGradeGroup(ggId){
+  const open = !resumenExpandedGG.has(ggId);
+  if(open) resumenExpandedGG.add(ggId); else resumenExpandedGG.delete(ggId);
+  try{ localStorage.setItem('gg_resumen_expanded', JSON.stringify([...resumenExpandedGG])); }catch(e){}
+  document.querySelectorAll('.ggm-' + ggId).forEach(el=> el.style.display = open ? '' : 'none');
+  document.querySelectorAll('[data-ggsum="' + ggId + '"]').forEach(th=>{
+    th.setAttribute('aria-expanded', open);
+    const ch = th.querySelector('.gg-chev'); if(ch) ch.textContent = open ? '▾' : '▸';
+  });
+}
+
 // Encabezado plegable de un grupo de notas en la lista de evaluaciones: muestra su nota (sumativa) del curso
 function gradeGroupHeadHtml(group, units, evaluations, ggId){
   const gg = (group.gradeGroups || []).find(g=> g.id === ggId);
@@ -11359,43 +11373,63 @@ function renderCalificaciones(group){
           ${finalPendientes > 0 ? ` · <span style="color:var(--text-dim); font-weight:700;">⏳ ${finalPendientes} pendiente(s)</span>` : ''}
         </p>`;
       })()}
-      <p class="muted" style="font-size:0.8rem; margin:0 0 6px;">Toca una nota para ver de dónde sale (registro de clases, rúbrica llenada, entregas).${gradeGroups.length ? ' Toca el encabezado de un grupo de notas (▸) para ver u ocultar sus evaluaciones.' : ''}</p>
+      <p class="muted" style="font-size:0.8rem; margin:0 0 6px;">Toca una nota para ver de dónde sale (registro de clases, rúbrica llenada, entregas).${gradeGroups.length ? ' Cada grupo de notas se muestra como una sola columna (su nota sumativa): tócala en el encabezado (▸) para desplegar sus notas al lado.' : ''}</p>
+      ${(()=>{
+        // Columnas en el orden de las notas: cada evaluación suelta, o cada grupo de notas como UNA columna
+        // (sumativa) con sus evaluaciones siempre juntas a su derecha, desplegables como un menú (estilo Lirmi).
+        const cols = [], seenGG = new Set();
+        evaluations.forEach(e=>{
+          const gg = e.gradeGroupId ? gradeGroups.find(g=> g.id === e.gradeGroupId) : null;
+          if(!gg){ cols.push({ t:'ev', ev:e }); return; }
+          if(seenGG.has(gg.id)) return;
+          seenGG.add(gg.id);
+          const members = evaluations.filter(x=> x.gradeGroupId === gg.id);
+          cols.push({ t:'gg', gg, n: members.length, unit: units.find(u=> u.type === 'group' && u.gradeGroup.id === gg.id) || null });
+          members.forEach((m, i)=> cols.push({ t:'mem', ev:m, gg, first: i === 0, last: i === members.length - 1 }));
+        });
+        const memStyle = (c, color, extra)=>{
+          const open = resumenExpandedGG.has(c.gg.id);
+          return `style="${open ? '' : 'display:none;'} background:${color.bg}; ${c.last ? `border-right:2px solid ${color.text};` : ''} ${extra || ''}"`;
+        };
+        const evCell = (e, s, color, cls, styleAttr)=>{
+          const nota = computeStudentEvalGrade(e, s.id);
+          const dec = (e.decimasAplicadas && e.decimasAplicadas[s.id]) || 0;
+          const inner = isActiveRemedial(e) ? remedialCellHtml(e, s.id, nota)
+            : e.entregaLink ? entregaGradeButtonHtml(e, s.id, nota, nota!==null && nota<4 ? 'color:var(--danger);' : '')
+            : `<button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','${e.gradeGroupId ? 'gg:' + e.gradeGroupId : 'ev:' + e.id}')">${nota !== null ? nota.toFixed(1) : '-'}</button>`;
+          return `<td ${cls ? `class="${cls}"` : ''} ${styleAttr || (color ? `style="background:${color.bg};"` : '')}>${inner}${dec > 0 ? `<br><span class="muted" style="font-size:0.68rem; color:var(--primary); font-weight:700;" title="${dec} décima(s) aplicada(s) a esta evaluación">+${dec} déc.</span>` : ''}</td>`;
+        };
+        return `
       <div class="stk-scroll">
       <table class="stk-table">
         <thead>
           <tr>
             <th>Estudiante</th>
-            ${evaluations.filter(e=> !e.gradeGroupId || !collapsedGradeGroups.has(e.gradeGroupId)).map(e=>{
-              const color = e.gradeGroupId ? gradeGroupColor(e.gradeGroupId) : null;
-              return `<th ${color ? `style="background:${color.bg}; color:${color.text};"` : ''}>${isActiveRemedial(e) ? '🔁 ' : ''}${escapeHtml(e.name)}</th>`;
-            }).join('')}
-            ${gradeGroups.map(gg=>{
-              const color = gradeGroupColor(gg.id);
-              const isCollapsed = collapsedGradeGroups.has(gg.id);
-              return `<th style="background:${color.bg}; color:${color.text}; cursor:pointer;" onclick="toggleGradeGroupCollapse('${gg.id}')" title="${isCollapsed ? 'Mostrar evaluaciones del grupo' : 'Ocultar evaluaciones del grupo'}">${isCollapsed ? '▸' : '▾'} ${escapeHtml(gg.name)} (sumativa)</th>`;
+            ${cols.map(c=>{
+              if(c.t === 'ev') return `<th>${isActiveRemedial(c.ev) ? '🔁 ' : ''}${escapeHtml(c.ev.name)}</th>`;
+              const color = gradeGroupColor(c.gg.id);
+              if(c.t === 'gg'){
+                const open = resumenExpandedGG.has(c.gg.id);
+                return `<th data-ggsum="${c.gg.id}" style="background:${color.bg}; color:${color.text}; border-left:2px solid ${color.text}; cursor:pointer; white-space:nowrap;" onclick="toggleResumenGradeGroup('${c.gg.id}')" title="Desplegar u ocultar las notas del grupo" aria-expanded="${open}"><span class="gg-chev">${open ? '▾' : '▸'}</span> ${escapeHtml(c.gg.name)}<br><span style="font-size:0.7rem; font-weight:600; opacity:0.85;">${c.n} nota${c.n === 1 ? '' : 's'}${c.gg.weightType === 'weighted' ? ' · ' + (c.gg.weightPercent || 0) + '%' : ''}</span></th>`;
+              }
+              return `<th class="ggm-${c.gg.id}" ${memStyle(c, color, `color:${color.text}; font-weight:600;`)}>${isActiveRemedial(c.ev) ? '🔁 ' : ''}${escapeHtml(c.ev.name)}</th>`;
             }).join('')}
             <th title="Promedio de las notas sumativas: cada evaluación suelta y cada grupo de notas cuentan como una nota (ponderadas si corresponde)">Promedio final</th>
           </tr>
         </thead>
         <tbody>
           ${group.students.map(s=>{
-            const notas = evaluations.filter(e=> !e.gradeGroupId || !collapsedGradeGroups.has(e.gradeGroupId)).map(e=> ({
-              ev: e,
-              nota: computeStudentEvalGrade(e, s.id),
-              color: e.gradeGroupId ? gradeGroupColor(e.gradeGroupId) : null,
-              decimas: (e.decimasAplicadas && e.decimasAplicadas[s.id]) || 0
-            }));
-            const groupUnits = units.filter(u=>u.type==='group');
             const result = computeStudentFinalGrade(group, s.id);
             return `
               <tr>
                 <td><button class="student-name-link" onclick="openStudentDetail('${s.id}')">${escapeHtml(s.name)}</button></td>
-                ${notas.map(n=> `<td ${n.color ? `style="background:${n.color.bg};"` : ''}>${isActiveRemedial(n.ev) ? remedialCellHtml(n.ev, s.id, n.nota) : n.ev.entregaLink ? entregaGradeButtonHtml(n.ev, s.id, n.nota, n.nota!==null && n.nota<4 ? 'color:var(--danger);' : '') : `<button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','${n.ev.gradeGroupId ? 'gg:' + n.ev.gradeGroupId : 'ev:' + n.ev.id}')">${n.nota !== null ? n.nota.toFixed(1) : '-'}</button>`}${n.decimas > 0 ? `<br><span class="muted" style="font-size:0.68rem; color:var(--primary); font-weight:700;" title="${n.decimas} décima(s) aplicada(s) a esta evaluación">+${n.decimas} déc.</span>` : ''}</td>`).join('')}
-                ${groupUnits.map(u=>{
-                  const color = gradeGroupColor(u.gradeGroup.id);
-                  const nota = computeUnitGrade(u, s.id);
-                  const decG = (u.gradeGroup.decimasAplicadas && u.gradeGroup.decimasAplicadas[s.id]) || 0;
-                  return `<td style="background:${color.bg}; color:${color.text}; font-weight:700;"><button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','gg:${u.gradeGroup.id}')">${nota !== null ? nota.toFixed(1) : '-'}</button>${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
+                ${cols.map(c=>{
+                  if(c.t === 'ev') return evCell(c.ev, s, null, '', '');
+                  const color = gradeGroupColor(c.gg.id);
+                  if(c.t === 'mem') return evCell(c.ev, s, color, 'ggm-' + c.gg.id, memStyle(c, color, ''));
+                  const nota = c.unit ? computeUnitGrade(c.unit, s.id) : null;
+                  const decG = (c.gg.decimasAplicadas && c.gg.decimasAplicadas[s.id]) || 0;
+                  return `<td style="background:${color.bg}; border-left:2px solid ${color.text}; color:${nota !== null && nota < 4 ? 'var(--danger)' : color.text}; font-weight:700;"><button class="gd-cell-btn" onclick="openGradeDetail('${s.id}','gg:${c.gg.id}')">${nota !== null ? nota.toFixed(1) : '-'}</button>${decG > 0 ? `<br><span style="font-size:0.68rem;" title="${decG} décima(s) aplicada(s) a la nota del grupo">+${decG} déc.</span>` : ''}</td>`;
                 }).join('')}
                 <td class="avg-badge" style="${result.finalGrade !== null && result.finalGrade < 4 ? 'background:var(--danger-light); color:var(--danger);' : ''}"><button class="gd-cell-btn" onclick="openGradeDetail('${s.id}')" title="Ver el detalle de todas sus notas">${result.finalGrade !== null ? result.finalGrade.toFixed(1) : '-'}</button></td>
               </tr>
@@ -11403,7 +11437,7 @@ function renderCalificaciones(group){
           }).join('')}
         </tbody>
       </table>
-      </div>
+      </div>`; })()}
     </div>
     ` : ''}
   `;
