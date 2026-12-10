@@ -14605,6 +14605,7 @@ function gdEvalBlocks(group, ev, sid, top){
     });
     if(rows.length) B.push({ t:'table', head:['Clase','Asistencia','Indicadores','Puntaje','Observaciones'], widths:[1500,1100,3300,1000,2400], rows });
     else B.push({ t:'p', text:'No hay clases registradas para este estudiante en el proceso.' });
+    B.push({ t:'twedit', evId: ev.id, sid });
     B.push({ t:'p', text: `Total del proceso: ${fmtNum(stats.obtained)} de ${fmtNum(stats.maxPossible)} puntos en las clases con asistencia → ${stats.percent === null ? 'sin datos' : stats.percent + '% de logro'} (este % es el puntaje de la nota, sobre ${fmtNum(ev.totalScore)}). Las ausencias no restan puntaje.` });
     if(stats.percent !== null && score !== null && score !== undefined && Number(score) !== stats.percent){
       B.push({ t:'note', text: `Ojo: la nota se calculó con ${fmtNum(score)}%, pero con el registro actual el logro es ${stats.percent}% (se editaron clases después de crear la nota).` });
@@ -14686,6 +14687,7 @@ function gdBlocksHtml(B){
     if(b.t === 'h') return b.lv === 1 ? '' : `<h3 style="margin:${b.lv === 2 ? '16px' : '12px'} 0 4px; font-size:${b.lv === 2 ? '1.02rem' : '0.92rem'}; ${b.lv === 2 ? 'border-top:1px solid var(--border); padding-top:10px;' : ''}">${escapeHtml(b.text)}</h3>`;
     if(b.t === 'p') return `<p style="margin:4px 0; font-size:0.86rem; ${b.b ? 'font-weight:800;' : ''}">${escapeHtml(b.text)}</p>`;
     if(b.t === 'note') return `<p class="muted" style="margin:4px 0; font-size:0.8rem; background:var(--primary-light); border:1px solid var(--primary-border); border-radius:8px; padding:6px 8px; color:var(--text);">${escapeHtml(b.text)}</p>`;
+    if(b.t === 'twedit') return `<div style="margin:6px 0 2px;"><button class="btn btn-accent btn-sm" onclick="openTrabajoEditor('${b.sid}','${b.evId}')">✏️ Editar su trabajo en clases (la nota se recalcula sola)</button></div>`;
     if(b.t === 'table') return `<div style="overflow-x:auto; margin:6px 0;"><table style="font-size:0.8rem;"><thead><tr>${b.head.map(h=> `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=> `<tr>${r.map(c=> `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     return '';
   }).join('');
@@ -14794,6 +14796,221 @@ function refreshProcessGrade(evalId){
   renderGradeDetail();
   renderMain();
   showToast('Puntajes recalculados desde el proceso');
+}
+
+/* ---- Editar el trabajo en clases de un estudiante desde su nota ----
+   Muestra su historial completo (o solo el proceso de la nota), permite corregir asistencia, indicadores y
+   observaciones clase por clase, y al guardar recalcula su puntaje en todas las notas vinculadas a un proceso. */
+let twCtx = null; // { sid, evId, scope:'proc'|'all', draft:{ sessionId: entry } }
+function twCloneEntry(entry, sid){
+  return entry ? JSON.parse(JSON.stringify(entry)) : { studentId: sid, cotejo: {}, observaciones: '', _nuevo: true };
+}
+function twLoadDraft(group, sid){
+  const d = {};
+  getActiveSessions(group).forEach(se=> d[se.id] = twCloneEntry((se.entries || []).find(e=> e.studentId === sid), sid));
+  return d;
+}
+function openTrabajoEditor(sid, evId){
+  const group = getActiveGroup();
+  if(!group) return;
+  twCtx = { sid, evId, scope: 'proc', draft: twLoadDraft(group, sid), dirty: false };
+  renderTrabajoEditor();
+}
+function twSessionsInScope(group){
+  const ev = group.evaluations.find(e=> e.id === twCtx.evId);
+  const li = evalProcessLinkInfo(group, ev);
+  let list = getActiveSessions(group).slice().sort((a,b)=> ((a.date||'') + (a.time||'')).localeCompare((b.date||'') + (b.time||'')));
+  if(twCtx.scope === 'proc' && li) list = list.filter(se=> se.processId === li.proc.id);
+  return { ev, li, list };
+}
+// Sesiones "como quedarían" con el borrador de este estudiante (para calcular en vivo)
+function twDraftSessions(group, sessions){
+  return sessions.map(se=> ({ ...se, entries: [twCtx.draft[se.id]].filter(Boolean) }));
+}
+function twLinkedEvals(group){
+  return getActiveEvaluations(group).map(e=> ({ e, li: evalProcessLinkInfo(group, e) })).filter(x=> x.li);
+}
+function renderTrabajoEditor(){
+  const group = getActiveGroup();
+  if(!group || !twCtx) return;
+  const { sid } = twCtx;
+  const st = group.students.find(s=> s.id === sid);
+  const { ev, li, list } = twSessionsInScope(group);
+  if(!st || !ev) return;
+  const idx = group.students.findIndex(s=> s.id === sid);
+  const old = document.getElementById('twEditOverlay');
+  const prevScroll = old ? (old.querySelector('.modal-box') || {}).scrollTop : 0;
+  if(old) old.remove();
+  const procName = id=> { const p = (group.processes || []).find(x=> x.id === id); return p ? p.name : null; };
+
+  // Resumen en vivo: la nota abierta y las demás notas vinculadas a procesos que cambian con este borrador
+  const affected = twLinkedEvals(group).map(({ e, li: l })=>{
+    const sess = processSessionsFor(group, l.proc.id);
+    const now = computeStudentStatsForSessions(group, sid, twDraftSessions(group, sess));
+    const params = getEvalParamsForStudent(e, sid);
+    const notaNueva = now.percent === null ? null : computeChileGrade(now.percent, params.totalScore, params.exigencia);
+    return { e, l, now, notaActual: computeStudentEvalGrade(e, sid), notaNueva };
+  });
+  const main = affected.find(a=> a.e.id === ev.id);
+  const others = affected.filter(a=> a.e.id !== ev.id && a.notaNueva !== (a.notaActual === null ? null : a.notaActual) && (a.notaNueva === null || a.notaActual === null || Math.abs(a.notaNueva - a.notaActual) > 0.001));
+
+  const sessionCard = se=>{
+    const entry = twCtx.draft[se.id];
+    const inds = se.indicatorSnapshot || group.indicators || [];
+    const attOnly = !se.indicatorSnapshot || se.indicatorSnapshot.length === 0;
+    const present = isEntryPresent(entry);
+    let obt = 0, max = 0;
+    if(present && !attOnly) inds.forEach(ind=>{ const v = entry.cotejo ? entry.cotejo[ind.id] : null; if(v !== null && v !== undefined){ obt += v; max += (ind.levels || 5); } });
+    const pn = procName(se.processId);
+    const inLinked = li && se.processId === li.proc.id;
+    return `<div style="border:1px solid ${inLinked ? 'var(--primary-border)' : 'var(--border)'}; border-radius:12px; padding:8px 10px; margin:8px 0; ${inLinked ? 'background:var(--primary-light);' : ''}">
+      <div class="row" style="gap:8px; align-items:center; justify-content:space-between;">
+        <div><strong>${formatDate(se.date)}${se.time ? ' · ' + escapeHtml(se.time) : ''}</strong>
+          <span class="pill" style="margin-left:6px;">📂 ${pn ? escapeHtml(pn) : 'Sin proceso'}</span>
+          ${entry && entry._nuevo ? '<span class="muted" style="font-size:0.74rem; margin-left:6px;">(no tenía registro en esta clase)</span>' : ''}
+        </div>
+        <div class="row" style="gap:6px; align-items:center;">
+          <span style="font-weight:700; color:${present ? 'var(--success)' : 'var(--danger)'};">${present ? 'Presente' : 'Ausente'}</span>
+          ${!attOnly && present && max ? `<span class="muted" style="font-weight:700;">${fmtNum(obt)} / ${fmtNum(max)}</span>` : ''}
+          ${attOnly
+            ? `<button class="btn btn-outline btn-sm" onclick="twSetPresent('${se.id}', ${present ? 'false' : 'true'})">${present ? 'Marcar ausente' : 'Marcar presente'}</button>`
+            : (present ? `<button class="btn btn-outline btn-sm" onclick="twSetAbsent('${se.id}')" title="Borra sus puntajes en esta clase">Marcar ausente</button>` : '')}
+        </div>
+      </div>
+      ${attOnly ? '<div class="muted" style="font-size:0.78rem; margin-top:4px;">Clase de solo asistencia (no suma puntaje).</div>' : `
+      <div class="row" style="gap:8px; flex-wrap:wrap; margin-top:6px;">
+        ${inds.map(ind=>{
+          const v = entry.cotejo ? entry.cotejo[ind.id] : null;
+          const L = ind.levels || 5;
+          return `<label style="display:flex; flex-direction:column; font-size:0.78rem; margin:0; min-width:130px; max-width:220px;">${escapeHtml(ind.name)}
+            <select style="margin-top:2px;" onchange="twSetScore('${se.id}','${ind.id}', this.value)">
+              <option value="" ${v === null || v === undefined ? 'selected' : ''}>—</option>
+              ${Array.from({ length: L + 1 }, (_, i)=> `<option value="${i}" ${v === i ? 'selected' : ''}>${i} / ${L}</option>`).join('')}
+            </select></label>`;
+        }).join('')}
+      </div>
+      ${!present ? '<div class="muted" style="font-size:0.76rem; margin-top:4px;">Sin ningún indicador puntuado cuenta como ausente. Pon al menos un puntaje para marcarlo presente.</div>' : ''}`}
+      <textarea rows="1" placeholder="Observaciones" style="margin-top:6px; font-size:0.82rem;" oninput="twSetObs('${se.id}', this.value)">${escapeHtml((entry && entry.observaciones) || '')}</textarea>
+    </div>`;
+  };
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'twEditOverlay';
+  overlay.style.zIndex = '1200';
+  overlay.addEventListener('click', e=>{ if(e.target === overlay) closeTrabajoEditor(); });
+  overlay.innerHTML = `
+    <div class="modal-box app-font" style="max-width:860px;">
+      <button class="modal-close" onclick="closeTrabajoEditor()">✕</button>
+      <div class="row" style="gap:6px; align-items:center; margin-bottom:2px;">
+        <button class="btn btn-outline btn-sm" ${idx <= 0 ? 'disabled' : ''} onclick="twMove(-1)" title="Estudiante anterior">◀</button>
+        <h2 style="border:none; padding-bottom:0; margin:0; flex:1;">Trabajo en clases · ${escapeHtml(st.name)}</h2>
+        <button class="btn btn-outline btn-sm" ${idx >= group.students.length - 1 ? 'disabled' : ''} onclick="twMove(1)" title="Estudiante siguiente">▶</button>
+      </div>
+      <div style="position:sticky; top:-1px; z-index:5; background:var(--card-bg); padding:6px 0 8px; border-bottom:1px solid var(--border);">
+        <div style="font-size:0.9rem;">Nota «${escapeHtml(ev.name)}»${li ? ` · proceso «${escapeHtml(li.proc.name)}»` : ''}:
+          ${main ? `<strong>${gdNota(main.notaActual)}</strong> → <strong style="font-size:1.05rem; color:${main.notaNueva !== null && main.notaNueva < 4 ? 'var(--danger)' : 'var(--primary)'};">${gdNota(main.notaNueva)}</strong>
+          <span class="muted" style="font-size:0.8rem;">(${fmtNum(main.now.obtained)} de ${fmtNum(main.now.maxPossible)} pts · ${main.now.percent === null ? 'sin datos' : main.now.percent + '% de logro'} · presente ${main.now.presentCount} de ${main.now.total})</span>` : '<span class="muted">esta nota ya no está vinculada a un proceso</span>'}
+        </div>
+        ${others.length ? `<div class="muted" style="font-size:0.78rem; margin-top:2px;">También cambian: ${others.map(a=> `${escapeHtml(a.e.name)} ${gdNota(a.notaActual)} → ${gdNota(a.notaNueva)}`).join(' · ')}</div>` : ''}
+        <div class="row" style="gap:8px; margin-top:6px; align-items:center;">
+          <select onchange="twCtx.scope = this.value; renderTrabajoEditor();" style="width:auto;">
+            ${li ? `<option value="proc" ${twCtx.scope === 'proc' ? 'selected' : ''}>Solo las clases del proceso «${escapeHtml(li.proc.name)}»</option>` : ''}
+            <option value="all" ${twCtx.scope === 'all' || !li ? 'selected' : ''}>Todo su historial del periodo</option>
+          </select>
+          <span style="flex:1;"></span>
+          <button class="btn btn-outline btn-sm" onclick="closeTrabajoEditor()">Cancelar</button>
+          <button class="btn btn-accent btn-sm" onclick="saveTrabajoEditor()" ${twCtx.dirty ? '' : 'disabled style="opacity:0.5;"'}>💾 Guardar y recalcular</button>
+        </div>
+      </div>
+      ${list.length ? list.map(sessionCard).join('') : '<div class="empty-state">No hay clases registradas en este filtro.</div>'}
+      <p class="muted" style="font-size:0.76rem; margin-top:10px;">Los cambios modifican el registro de cada clase (lo mismo que verías en Historial) y solo afectan a ${escapeHtml(st.name)}. Al guardar se actualiza su puntaje en las notas vinculadas a un proceso; las notas de otros estudiantes no cambian. Las ausencias no restan puntaje.</p>
+    </div>`;
+  document.body.appendChild(overlay);
+  if(prevScroll){ const mb = overlay.querySelector('.modal-box'); if(mb) mb.scrollTop = prevScroll; }
+}
+function twTouch(){ twCtx.dirty = true; renderTrabajoEditor(); }
+function twSetScore(seId, indId, val){
+  const e = twCtx.draft[seId]; if(!e) return;
+  if(!e.cotejo) e.cotejo = {};
+  e.cotejo[indId] = val === '' ? null : Number(val);
+  delete e.presente; // en clases con indicadores, la asistencia sale de los puntajes
+  twTouch();
+}
+function twSetAbsent(seId){
+  const e = twCtx.draft[seId]; if(!e) return;
+  Object.keys(e.cotejo || {}).forEach(k=> e.cotejo[k] = null);
+  delete e.presente;
+  twTouch();
+}
+function twSetPresent(seId, val){
+  const e = twCtx.draft[seId]; if(!e) return;
+  e.presente = !!val;
+  twTouch();
+}
+function twSetObs(seId, val){
+  const e = twCtx.draft[seId]; if(!e) return;
+  e.observaciones = val;
+  twCtx.dirty = true; // sin redibujar, para no perder el foco al escribir
+  const b = document.querySelector('#twEditOverlay .btn-accent[onclick="saveTrabajoEditor()"]');
+  if(b){ b.disabled = false; b.style.opacity = ''; }
+}
+function twMove(d){
+  const group = getActiveGroup();
+  if(twCtx.dirty && !confirm('Tienes cambios sin guardar para este estudiante. ¿Descartarlos?')) return;
+  const i = group.students.findIndex(s=> s.id === twCtx.sid);
+  const nx = group.students[i + d];
+  if(!nx) return;
+  twCtx.sid = nx.id; twCtx.draft = twLoadDraft(group, nx.id); twCtx.dirty = false;
+  renderTrabajoEditor();
+  const mb = document.querySelector('#twEditOverlay .modal-box'); if(mb) mb.scrollTop = 0;
+  if(gradeDetailCtx){ gradeDetailCtx.sid = nx.id; renderGradeDetail(); }
+}
+function closeTrabajoEditor(){
+  if(twCtx && twCtx.dirty && !confirm('Tienes cambios sin guardar. ¿Cerrar sin guardar?')) return;
+  const o = document.getElementById('twEditOverlay');
+  if(o) o.remove();
+  twCtx = null;
+}
+function saveTrabajoEditor(){
+  const group = getActiveGroup();
+  if(!group || !twCtx) return;
+  const sid = twCtx.sid;
+  const changedProcs = new Set();
+  getActiveSessions(group).forEach(se=>{
+    const d = twCtx.draft[se.id];
+    if(!d) return;
+    if(!se.entries) se.entries = [];
+    const i = se.entries.findIndex(e=> e.studentId === sid);
+    const clean = { ...d }; delete clean._nuevo;
+    const before = i === -1 ? null : JSON.stringify(se.entries[i]);
+    if(i === -1){
+      const hasData = (clean.cotejo && Object.values(clean.cotejo).some(v=> v !== null && v !== undefined)) || clean.presente !== undefined || (clean.observaciones || '').trim();
+      if(!hasData) return;
+      se.entries.push(clean);
+    } else {
+      if(before === JSON.stringify(clean)) return;
+      se.entries[i] = clean;
+    }
+    changedProcs.add(se.processId || '');
+  });
+  // Recalcular su puntaje en cada nota vinculada a un proceso que tuvo cambios
+  const updated = [];
+  twLinkedEvals(group).forEach(({ e, li })=>{
+    if(!changedProcs.has(li.proc.id) && e.id !== twCtx.evId) return;
+    const stats = computeStudentStatsForSessions(group, sid, processSessionsFor(group, li.proc.id));
+    if(!e.scores) e.scores = {};
+    const nuevo = stats.percent === null ? null : stats.percent;
+    if(e.scores[sid] !== nuevo){ e.scores[sid] = nuevo; updated.push(e.name); }
+    if(li.guessed) e.processLink = li.proc.id;
+  });
+  saveState();
+  twCtx.draft = twLoadDraft(group, sid); twCtx.dirty = false;
+  renderTrabajoEditor();
+  if(gradeDetailCtx) renderGradeDetail();
+  renderMain();
+  const o = document.getElementById('twEditOverlay'); if(o) document.body.appendChild(o); // queda encima del detalle
+  showToast(changedProcs.size ? (updated.length ? 'Registro guardado. Nota recalculada: ' + updated.join(', ') : 'Registro guardado (la nota no cambió)') : 'No había cambios');
 }
 
 /* ---- Word ---- */
