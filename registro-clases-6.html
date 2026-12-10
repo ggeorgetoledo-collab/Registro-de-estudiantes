@@ -8626,6 +8626,51 @@ async function encryptForToken(token, obj){
   return [id, { iv: arrayBufferToBase64(iv.buffer), ct: arrayBufferToBase64(ct) }];
 }
 
+/* ---- Detalle de rúbrica / registro de clases de una evaluación para el portal ---- */
+function portalEvalDetail(group, ev, sid, includeObs){
+  const r2 = x=> Math.round((Number(x) || 0) * 100) / 100;
+  if(!ev || ev.entregaLink) return {};
+  const link = evalProcessLinkInfo(group, ev);
+  if(link){
+    const sessions = processSessionsFor(group, link.proc.id);
+    const stats = computeStudentStatsForSessions(group, sid, sessions);
+    const c = [];
+    sessions.slice().sort((a,b)=> ((a.date||'') + (a.time||'')).localeCompare((b.date||'') + (b.time||''))).forEach(se=>{
+      const entry = (se.entries || []).find(e=> e.studentId === sid);
+      if(!entry) return;
+      const inds = se.indicatorSnapshot || group.indicators || [];
+      const present = isEntryPresent(entry);
+      let obt = 0, max = 0;
+      const det = [];
+      if(present) inds.forEach(ind=>{
+        const v = entry.cotejo ? entry.cotejo[ind.id] : null;
+        const has = v !== null && v !== undefined;
+        if(has){ obt += v; max += (ind.levels || 5); }
+        det.push([ind.name, has ? v : null, ind.levels || 5]);
+      });
+      const row = [se.date || '', se.time || '', present ? 1 : 0, present ? det : [], r2(obt), r2(max)];
+      if(includeObs && present && entry.observaciones) row.push(entry.observaciones);
+      c.push(row);
+    });
+    return { tc: { n: link.proc.name, c, o: r2(stats.obtained), m: r2(stats.maxPossible), pc: stats.percent } };
+  }
+  if(hasRubric(ev)){
+    const lv = (ev.rubricLevels && ev.rubricLevels[sid]) || {};
+    let o = 0, m = 0;
+    const items = ev.rubric.items.map(it=>{
+      const v = lv[it.id];
+      const has = v !== undefined && v !== null;
+      const lvls = rubricLevelsFor(it).slice().sort((a,b)=> b.v - a.v);
+      const maxPts = Math.max(...lvls.map(x=> rubricItemPoints(it, x.v)));
+      if(has) o += rubricItemPoints(it, v);
+      m += maxPts;
+      return [it.text || '', it.grupal ? 1 : 0, lvls.map(x=> [x.v, r2(rubricItemPoints(it, x.v)), rubricDescOf(it, x.v) || '']), has ? v : null];
+    });
+    return { rub: { it: items, o: r2(o), m: r2(m) } };
+  }
+  return {};
+}
+
 /* ---- Datos de un estudiante para el portal ---- */
 function buildPortalPayload(group, s){
   const p = ensurePortalConfig();
@@ -8655,11 +8700,13 @@ function buildPortalPayload(group, s){
   const evalItem = e=>{
     const it = { n: e.name, d: e.date || '', nota: computeStudentEvalGrade(e, sid),
       dec: (e.decimasAplicadas && e.decimasAplicadas[sid]) || 0, pr: e.processId || '' };
+    try{ Object.assign(it, portalEvalDetail(group, e, sid, p.includeObs)); }catch(err){ console.warn('portalEvalDetail', err); }
     const rem = remedialOfEval(e);
     if(rem){ // la prueba tiene remedial: se incluye su resultado junto a ella
       const nr = computeStudentEvalGrade(rem, sid);
       it.ef = computeStudentEffectiveEvalGrade(e, sid);
       if(nr !== null) it.rem = { n: rem.name, d: rem.date || '', nota: nr, anul: it.nota !== null && nr < it.nota, modo: remedialModeLabel(rem) };
+      if(it.rem){ try{ Object.assign(it.rem, portalEvalDetail(group, rem, sid, p.includeObs)); }catch(err){ console.warn('portalEvalDetail rem', err); } }
     }
     return it;
   };

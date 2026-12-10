@@ -56,6 +56,22 @@
   .pal-radio{ width:20px; height:20px; border-radius:50%; border:2px solid var(--border); box-sizing:border-box; }
   .pal-opt.active .pal-radio{ border-color:var(--primary); background:var(--primary); box-shadow: inset 0 0 0 4px var(--card); }
   .pal-close{ margin-top:12px; width:100%; min-height:48px; font:inherit; font-weight:700; border-radius:12px; border:1px solid var(--border); background:var(--bg); color:var(--text); cursor:pointer; }
+  .det-btn{ display:inline-block; margin-top:6px; margin-right:6px; min-height:34px; padding:4px 12px; font:inherit; font-size:0.82rem; font-weight:600; border-radius:999px; border:1px solid var(--primary-line); background:var(--primary-light); color:var(--primary-dark); cursor:pointer; }
+  .det-box{ max-width:760px; max-height:88vh; overflow:auto; -webkit-overflow-scrolling:touch; }
+  .det-box h2{ display:block; margin:0 0 2px; overflow-wrap:anywhere; }
+  .det-sum{ font-weight:700; margin:10px 0 6px; }
+  .det-ind{ border-top:1px solid var(--border); padding:10px 0 4px; }
+  .det-ind-h{ display:flex; justify-content:space-between; gap:10px; font-weight:600; align-items:baseline; }
+  .det-ind-h .pts{ white-space:nowrap; color:var(--primary-dark); font-variant-numeric:tabular-nums; }
+  .det-tag{ display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:0.74rem; font-weight:600; background:var(--primary-light); color:var(--primary-dark); }
+  .det-lvls{ display:grid; grid-template-columns:1fr; gap:6px; margin:8px 0 6px; }
+  .det-lv{ border:1px solid var(--border); border-radius:12px; padding:8px 10px; opacity:.75; font-size:0.86rem; }
+  .det-lv.on{ border:2px solid var(--primary); background:var(--primary-light); opacity:1; padding:7px 9px; }
+  .det-lv-h{ display:flex; justify-content:space-between; gap:8px; font-weight:700; }
+  .det-lv-d{ margin-top:3px; color:var(--text); overflow-wrap:anywhere; }
+  .det-mine{ display:inline-block; margin-top:4px; padding:1px 9px; border-radius:999px; font-size:0.76rem; font-weight:700; background:var(--primary); color:#fff; }
+  .det-note{ color:var(--dim); font-size:0.84rem; margin:4px 0 8px; }
+  @media (min-width:720px){ .det-lvls{ grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); } }
   h2{ font-size:1.08rem; margin:0 0 10px; font-weight:700; display:flex; align-items:center; gap:8px; }
   .row{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); }
   .row:last-child{ border-bottom:none; }
@@ -235,6 +251,56 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.body.appendChild(ov);
   }
 
+  /* Detalle de una nota: rúbrica completa con el nivel del estudiante, o registro de clases del proceso */
+  function showDetalle(d){
+    if(!d) return;
+    const e = d.e;
+    const LV = { 3:'Logrado', 2:'Medianamente logrado', 1:'Por lograr', 0:'No logrado' };
+    let body = '';
+    if(d.tipo === 'rub'){
+      const R = e.rub;
+      body += `<div class="det-sum">Puntaje de la rúbrica: ${num(R.o)} de ${num(R.m)}</div>`;
+      body += R.it.map((it, i)=>{
+        const [txt, grupal, lvls, asg] = it;
+        const mx = Math.max(0, ...lvls.map(l=> l[1]));
+        const got = (asg === null || asg === undefined) ? 0 : ((lvls.find(l=> l[0] === asg) || [0, 0])[1]);
+        return `<div class="det-ind"><div class="det-ind-h"><span>${i + 1}. ${esc(txt)}${grupal ? ' <span class="det-tag">👥 grupal</span>' : ''}</span><span class="pts">${num(got)} de ${num(mx)} pts</span></div>
+          ${(asg === null || asg === undefined) ? `<div class="det-note">Sin marcar (cuenta 0 puntos)</div>` : ''}
+          <div class="det-lvls">${lvls.map(([v, pt, desc])=>{
+            const on = asg !== null && asg !== undefined && v === asg;
+            return `<div class="det-lv${on ? ' on' : ''}"><div class="det-lv-h"><span>${esc(LV[v] || v)}</span><span>${num(pt)} pts</span></div>${desc ? `<div class="det-lv-d">${esc(desc)}</div>` : ''}${on ? `<span class="det-mine">✓ Tu nivel</span>` : ''}</div>`;
+          }).join('')}</div></div>`;
+      }).join('');
+    } else {
+      const T = e.tc;
+      const pres = T.c.filter(c=> c[2]).length;
+      body += `<div class="det-sum">Proceso «${esc(T.n)}»: presente en ${pres} de ${T.c.length} clases · ${num(T.o)} de ${num(T.m)} pts · ${T.pc === null || T.pc === undefined ? 'sin datos' : num(T.pc) + '% de logro'}</div>
+        <div class="det-note">El % de logro es el puntaje de esta nota. Las ausencias no restan puntaje.</div>`;
+      body += T.c.length ? T.c.map(c=>{
+        const [dt, h, pr, inds, ob, mx, obs] = c;
+        return `<div class="det-ind"><div class="row" style="border-bottom:none;padding:2px 0 6px;"><div class="main"><div class="title">${fdate(dt)}${h ? ' · ' + esc(h) : ''}</div>${pr && mx > 0 ? `<div class="sub">Puntaje ${num(ob)} de ${num(mx)}</div>` : ''}${obs ? `<div class="obs">${esc(obs)}</div>` : ''}</div><span class="chip ${pr ? 'ok' : 'bad'}">${pr ? 'Presente' : 'Ausente'}</span></div>
+          ${pr && inds && inds.length ? `<div class="ind-list">${inds.map(([n, v, m])=>{
+            const pct = v === null ? 0 : Math.max(0, Math.min(100, Math.round(v / (m || 1) * 100)));
+            return `<div class="ind"><div class="ind-top"><span class="ind-n">${esc(n)}</span><span class="ind-v">${v === null ? '–' : num(v) + ' de ' + num(m)}</span></div><div class="ind-bar"><span style="width:${pct}%;"></span></div></div>`;
+          }).join('')}</div>` : ''}</div>`;
+      }).join('') : `<div class="empty">No hay clases registradas en este proceso.</div>`;
+    }
+    const ov = document.createElement('div');
+    ov.className = 'pal-sheet';
+    ov.innerHTML = `<div class="pal-box det-box" role="dialog" aria-label="${d.tipo === 'rub' ? 'Rúbrica' : 'Registro de clases'}">
+      <h2>${esc(e.n)}</h2>
+      <div class="dim small">${e.d ? fdate(e.d) + ' · ' : ''}Nota ${nota(e.nota)}</div>
+      ${body}
+      <button type="button" class="pal-close">Cerrar</button>
+    </div>`;
+    const close = ()=>{ ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = ev=>{ if(ev.key === 'Escape') close(); };
+    ov.addEventListener('click', ev=>{ if(ev.target === ov) close(); });
+    ov.querySelector('.pal-close').addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(ov);
+  }
+
   const ESTADOS = {
     en_plazo: ['Entregada en plazo', 'ok'],
     fuera_plazo: ['Entregada fuera de plazo', 'warn'],
@@ -365,7 +431,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
 
     const proxHtml = html; html = '';
+    const detalles = []; // detalle (rúbrica / registro de clases) de cada nota; el índice va en data-det
     // Calificaciones
+    const detBtns = e=>{
+      let b = '';
+      if(e.rub){ detalles.push({ tipo:'rub', e }); b += `<button type="button" class="det-btn" data-det="${detalles.length - 1}">📋 Ver rúbrica</button>`; }
+      if(e.tc){ detalles.push({ tipo:'tc', e }); b += `<button type="button" class="det-btn" data-det="${detalles.length - 1}">📝 Ver registro de clases</button>`; }
+      return b ? `<div>${b}</div>` : '';
+    };
     const gradeRow = (e, small)=>{
       const cls = e.nota === null || e.nota === undefined ? 'none' : (e.nota < 4 ? 'bad' : '');
       const subs = [];
@@ -373,10 +446,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(e.peso !== null && e.peso !== undefined) subs.push('pondera ' + num(e.peso) + '%');
       if(e.dec) subs.push('incluye ' + e.dec + ' décima(s)');
       if(e.nota === null || e.nota === undefined) subs.push('sin nota aún');
-      let html = `<div class="row${small ? ' sm' : ''}${e.rem ? ' has-rem' : ''}"><div class="main"><div class="title">${esc(e.n)}</div>${subs.length ? `<div class="sub">${subs.join(' · ')}</div>` : ''}</div><span class="grade ${cls}">${nota(e.nota)}</span></div>`;
+      let html = `<div class="row${small ? ' sm' : ''}${e.rem ? ' has-rem' : ''}"><div class="main"><div class="title">${esc(e.n)}</div>${subs.length ? `<div class="sub">${subs.join(' · ')}</div>` : ''}${detBtns(e)}</div><span class="grade ${cls}">${nota(e.nota)}</span></div>`;
       if(e.rem){
         const r = e.rem, rcls = r.anul ? 'none struck' : (r.nota < 4 ? 'bad' : '');
-        html += `<div class="row sm rem-row"><div class="main"><div class="title">🔁 ${esc(r.n)}</div><div class="sub">${r.d ? fdate(r.d) + ' · ' : ''}${r.anul ? 'Anulado: es menor que la nota de la prueba, vale ' + nota(e.nota) : 'Mejora la prueba: ' + esc(r.modo || 'se promedia con la prueba')}</div></div><span class="grade ${rcls}">${nota(r.nota)}</span></div>`;
+        html += `<div class="row sm rem-row"><div class="main"><div class="title">🔁 ${esc(r.n)}</div><div class="sub">${r.d ? fdate(r.d) + ' · ' : ''}${r.anul ? 'Anulado: es menor que la nota de la prueba, vale ' + nota(e.nota) : 'Mejora la prueba: ' + esc(r.modo || 'se promedia con la prueba')}</div>${detBtns(r)}</div><span class="grade ${rcls}">${nota(r.nota)}</span></div>`;
         if(!r.anul && e.ef !== undefined && e.ef !== null) html += `<div class="row sm rem-row"><div class="main"><div class="title">Nota que vale para ${esc(e.n)}</div></div><span class="grade ${e.ef < 4 ? 'bad' : ''}">${nota(e.ef)}</span></div>`;
       }
       return html;
@@ -535,6 +608,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         + unitChips + actual.html + notes;
     }
     app.innerHTML = html;
+    app.querySelectorAll('.det-btn').forEach(b=> b.addEventListener('click', ()=> showDetalle(detalles[Number(b.dataset.det)])));
 
     const myBtn = document.getElementById('myCardBtn');
     if(myBtn) myBtn.addEventListener('click', ()=> showMyCard(p.nombre, cursos.map(c=> c.curso).join(' / ')));
