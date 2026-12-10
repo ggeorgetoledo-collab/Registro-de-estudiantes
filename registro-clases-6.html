@@ -5034,7 +5034,7 @@ function historialRowsHtml(group, session, inds, entries){
     const scores = inds.map(i=> e.cotejo[i.id]).filter(v=> v!==null && v!==undefined);
     const avg = scores.length ? (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) : '-';
     const nameCell = student
-      ? `<button class="student-name-link" onclick="openStudentDetail('${student.id}')">${escapeHtml(student.name)}</button>`
+      ? `<button class="student-name-link" onclick="openStudentDetail('${student.id}')">${escapeHtml(student.name)}</button> <button class="btn btn-outline btn-sm" style="padding:1px 6px; margin-left:4px;" title="Editar su trabajo en clases (todo su historial)" onclick="openTrabajoEditor('${student.id}', null, '${session.id}')">✏️</button>`
       : escapeHtml('(eliminado)');
     return `
       <tr>
@@ -5151,7 +5151,7 @@ function renderHistorial(group){
     <div class="card app-font">
       <h2>Resumen por estudiante (Trabajo en clases)</h2>
       <table>
-        <thead><tr><th>Estudiante</th><th>Presente</th><th>Ausente</th><th>% de logro</th><th>Nota (60%)</th></tr></thead>
+        <thead><tr><th>Estudiante</th><th>Presente</th><th>Ausente</th><th>% de logro</th><th>Nota (60%)</th><th></th></tr></thead>
         <tbody>
           ${group.students.map(s=>{
             const stats = computeStudentStatsForSessions(group, s.id, sessions);
@@ -5165,12 +5165,13 @@ function renderHistorial(group){
                   ${stats.percent !== null ? stats.percent + '%' : '-'}${deficiente ? ' ⚠️' : ''}
                 </td>
                 <td style="font-weight:700; color:${notaTrabajo(stats) !== null && notaTrabajo(stats) < 4 ? 'var(--danger)' : 'var(--text)'};">${notaTrabajoTxt(stats)}</td>
+                <td><button class="btn btn-outline btn-sm" onclick="openTrabajoEditor('${s.id}')" title="Ver y corregir su historial clase por clase">✏️ Editar</button></td>
               </tr>
             `;
           }).join('')}
         </tbody>
       </table>
-      <p class="muted" style="font-size:0.76rem; margin-top:8px;">⚠️ Se marcan en rojo los estudiantes con menos de 60% de logro.</p>
+      <p class="muted" style="font-size:0.76rem; margin-top:8px;">⚠️ Se marcan en rojo los estudiantes con menos de 60% de logro. Con ✏️ corriges el historial de un estudiante clase por clase; sus notas vinculadas a un proceso se recalculan solas.</p>
     </div>
     ` : ''}
   `;
@@ -14810,15 +14811,22 @@ function twLoadDraft(group, sid){
   getActiveSessions(group).forEach(se=> d[se.id] = twCloneEntry((se.entries || []).find(e=> e.studentId === sid), sid));
   return d;
 }
-function openTrabajoEditor(sid, evId){
+// evId: nota desde la que se abre (o null desde Historial). focusSessionId: clase a la que llevar la vista.
+function openTrabajoEditor(sid, evId, focusSessionId){
   const group = getActiveGroup();
   if(!group) return;
-  twCtx = { sid, evId, scope: 'proc', draft: twLoadDraft(group, sid), dirty: false };
+  const procId = evId ? null : (group.activeProcessId || null);
+  twCtx = { sid, evId: evId || null, procId, scope: (evId || procId) && !focusSessionId ? 'proc' : 'all', draft: twLoadDraft(group, sid), dirty: false };
   renderTrabajoEditor();
+  if(focusSessionId){
+    const el = document.querySelector(`#twEditOverlay [data-tw-session="${focusSessionId}"]`);
+    if(el){ el.scrollIntoView({ block:'center' }); el.style.outline = '2px solid var(--primary)'; }
+  }
 }
 function twSessionsInScope(group){
-  const ev = group.evaluations.find(e=> e.id === twCtx.evId);
-  const li = evalProcessLinkInfo(group, ev);
+  const ev = twCtx.evId ? group.evaluations.find(e=> e.id === twCtx.evId) : null;
+  let li = ev ? evalProcessLinkInfo(group, ev) : null;
+  if(!ev && twCtx.procId){ const p = (group.processes || []).find(x=> x.id === twCtx.procId); if(p) li = { proc: p, guessed: false }; }
   let list = getActiveSessions(group).slice().sort((a,b)=> ((a.date||'') + (a.time||'')).localeCompare((b.date||'') + (b.time||'')));
   if(twCtx.scope === 'proc' && li) list = list.filter(se=> se.processId === li.proc.id);
   return { ev, li, list };
@@ -14836,7 +14844,7 @@ function renderTrabajoEditor(){
   const { sid } = twCtx;
   const st = group.students.find(s=> s.id === sid);
   const { ev, li, list } = twSessionsInScope(group);
-  if(!st || !ev) return;
+  if(!st || (twCtx.evId && !ev)) return;
   const idx = group.students.findIndex(s=> s.id === sid);
   const old = document.getElementById('twEditOverlay');
   const prevScroll = old ? (old.querySelector('.modal-box') || {}).scrollTop : 0;
@@ -14851,8 +14859,11 @@ function renderTrabajoEditor(){
     const notaNueva = now.percent === null ? null : computeChileGrade(now.percent, params.totalScore, params.exigencia);
     return { e, l, now, notaActual: computeStudentEvalGrade(e, sid), notaNueva };
   });
-  const main = affected.find(a=> a.e.id === ev.id);
-  const others = affected.filter(a=> a.e.id !== ev.id && a.notaNueva !== (a.notaActual === null ? null : a.notaActual) && (a.notaNueva === null || a.notaActual === null || Math.abs(a.notaNueva - a.notaActual) > 0.001));
+  const main = ev ? affected.find(a=> a.e.id === ev.id) : null;
+  // Desde Historial: logro y nota (60%) de lo que se está mirando, antes y después
+  const scopeBefore = computeStudentStatsForSessions(group, sid, list);
+  const scopeNow = computeStudentStatsForSessions(group, sid, twDraftSessions(group, list));
+  const others = affected.filter(a=> (!ev || a.e.id !== ev.id) && a.notaNueva !== (a.notaActual === null ? null : a.notaActual) && (a.notaNueva === null || a.notaActual === null || Math.abs(a.notaNueva - a.notaActual) > 0.001));
 
   const sessionCard = se=>{
     const entry = twCtx.draft[se.id];
@@ -14863,7 +14874,7 @@ function renderTrabajoEditor(){
     if(present && !attOnly) inds.forEach(ind=>{ const v = entry.cotejo ? entry.cotejo[ind.id] : null; if(v !== null && v !== undefined){ obt += v; max += (ind.levels || 5); } });
     const pn = procName(se.processId);
     const inLinked = li && se.processId === li.proc.id;
-    return `<div style="border:1px solid ${inLinked ? 'var(--primary-border)' : 'var(--border)'}; border-radius:12px; padding:8px 10px; margin:8px 0; ${inLinked ? 'background:var(--primary-light);' : ''}">
+    return `<div data-tw-session="${se.id}" style="border:1px solid ${inLinked ? 'var(--primary-border)' : 'var(--border)'}; border-radius:12px; padding:8px 10px; margin:8px 0; ${inLinked ? 'background:var(--primary-light);' : ''}">
       <div class="row" style="gap:8px; align-items:center; justify-content:space-between;">
         <div><strong>${formatDate(se.date)}${se.time ? ' · ' + escapeHtml(se.time) : ''}</strong>
           <span class="pill" style="margin-left:6px;">📂 ${pn ? escapeHtml(pn) : 'Sin proceso'}</span>
@@ -14908,11 +14919,14 @@ function renderTrabajoEditor(){
         <button class="btn btn-outline btn-sm" ${idx >= group.students.length - 1 ? 'disabled' : ''} onclick="twMove(1)" title="Estudiante siguiente">▶</button>
       </div>
       <div style="position:sticky; top:-1px; z-index:5; background:var(--card-bg); padding:6px 0 8px; border-bottom:1px solid var(--border);">
+        ${!ev ? `<div style="font-size:0.9rem;">${twCtx.scope === 'proc' && li ? `Proceso «${escapeHtml(li.proc.name)}»` : 'Todo el periodo'}:
+          ${scopeNow.percent === null && scopeBefore.percent === null ? '<span class="muted">sin puntajes</span>' : `logro ${scopeBefore.percent === null ? '-' : scopeBefore.percent + '%'} → <strong>${scopeNow.percent === null ? '-' : scopeNow.percent + '%'}</strong> · nota (60%) ${notaTrabajoTxt(scopeBefore)} → <strong style="font-size:1.05rem; color:${notaTrabajo(scopeNow) !== null && notaTrabajo(scopeNow) < 4 ? 'var(--danger)' : 'var(--primary)'};">${notaTrabajoTxt(scopeNow)}</strong>`}
+          <span class="muted" style="font-size:0.8rem;">(presente ${scopeNow.presentCount} de ${scopeNow.total})</span></div>` : `
         <div style="font-size:0.9rem;">Nota «${escapeHtml(ev.name)}»${li ? ` · proceso «${escapeHtml(li.proc.name)}»` : ''}:
           ${main ? `<strong>${gdNota(main.notaActual)}</strong> → <strong style="font-size:1.05rem; color:${main.notaNueva !== null && main.notaNueva < 4 ? 'var(--danger)' : 'var(--primary)'};">${gdNota(main.notaNueva)}</strong>
           <span class="muted" style="font-size:0.8rem;">(${fmtNum(main.now.obtained)} de ${fmtNum(main.now.maxPossible)} pts · ${main.now.percent === null ? 'sin datos' : main.now.percent + '% de logro'} · presente ${main.now.presentCount} de ${main.now.total})</span>` : '<span class="muted">esta nota ya no está vinculada a un proceso</span>'}
-        </div>
-        ${others.length ? `<div class="muted" style="font-size:0.78rem; margin-top:2px;">También cambian: ${others.map(a=> `${escapeHtml(a.e.name)} ${gdNota(a.notaActual)} → ${gdNota(a.notaNueva)}`).join(' · ')}</div>` : ''}
+        </div>`}
+        ${others.length ? `<div class="muted" style="font-size:0.78rem; margin-top:2px;">${ev ? 'También cambian' : 'Notas que cambian'}: ${others.map(a=> `${escapeHtml(a.e.name)} ${gdNota(a.notaActual)} → ${gdNota(a.notaNueva)}`).join(' · ')}</div>` : ''}
         <div class="row" style="gap:8px; margin-top:6px; align-items:center;">
           <select onchange="twCtx.scope = this.value; renderTrabajoEditor();" style="width:auto;">
             ${li ? `<option value="proc" ${twCtx.scope === 'proc' ? 'selected' : ''}>Solo las clases del proceso «${escapeHtml(li.proc.name)}»</option>` : ''}
