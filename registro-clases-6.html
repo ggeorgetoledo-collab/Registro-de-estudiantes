@@ -13282,6 +13282,11 @@ function lirmiOptions(group){
   getActiveEvaluations(group).forEach(e=>{
     const gg = e.gradeGroupId ? (group.gradeGroups || []).find(g=> g.id === e.gradeGroupId) : null;
     opts.push({ key: 'ev:' + e.id, label: e.name + (gg ? ' (' + gg.name + ')' : '') + (isActiveRemedial(e) ? ' · remedial' : ''), ev: e });
+    // Prueba con remedial: su nota definitiva (prueba + remedial) como opción propia, para su columna en Lirmi
+    const base = isActiveRemedial(e) ? remedialBaseOf(e) : null;
+    if(base && getActiveEvaluations(group).includes(base)){
+      opts.push({ key: 'def:' + base.id, label: '✅ Nota definitiva de ' + base.name + ' (prueba + remedial)' + (gg ? ' (' + gg.name + ')' : ''), ev: base, def: true });
+    }
   });
   getActiveGradeGroups(group).forEach(gg=>{
     opts.push({ key: 'gg:' + gg.id, label: 'Nota sumativa del grupo «' + gg.name + '»', gg });
@@ -13293,6 +13298,10 @@ function lirmiValueFor(group, key, studentId){
   if(key.startsWith('ev:')){
     const e = (group.evaluations || []).find(x=> x.id === key.slice(3));
     return e ? computeStudentEvalGrade(e, studentId) : null;
+  }
+  if(key.startsWith('def:')){ // nota que vale para la prueba considerando su remedial
+    const e = (group.evaluations || []).find(x=> x.id === key.slice(4));
+    return e ? computeStudentEffectiveEvalGrade(e, studentId) : null;
   }
   if(key.startsWith('gg:')){
     const unit = getGradingUnits(group).find(u=> u.type === 'group' && u.gradeGroup.id === key.slice(3));
@@ -13427,7 +13436,7 @@ function renderLirmiStep(){
       </tbody>
     </table>
     ${pendingEvals.length ? `<p class="muted" style="margin:8px 0 4px; font-size:0.86rem;">Notas de la app que aún no están en esta planilla. Lirmi las crea como notas parciales sueltas (no crea grupos), y después puedes editarlas allá:</p>
-      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.filter(o=> o.ev).length > 1 ? `<button class="btn btn-accent btn-sm" onclick="lirmiAddAllNewCols()">+ Agregar todas las evaluaciones (${pendingEvals.filter(o=> o.ev).length})</button>` : ''}${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev ? o.ev.name : 'Sumativa «' + o.gg.name + '»')} como columna nueva</button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px; flex-wrap:wrap;">${pendingEvals.filter(o=> o.ev).length > 1 ? `<button class="btn btn-accent btn-sm" onclick="lirmiAddAllNewCols()">+ Agregar todas las evaluaciones (${pendingEvals.filter(o=> o.ev).length})</button>` : ''}${pendingEvals.map(o=> `<button class="btn btn-outline btn-sm" onclick="lirmiAddNewCol('${o.key}')">+ ${escapeHtml(o.ev ? (o.def ? 'Definitiva ' : '') + o.ev.name : 'Sumativa «' + o.gg.name + '»')} como columna nueva</button>`).join('')}</div>` : ''}
     ${ggDec ? `<p style="margin:8px 0; font-size:0.86rem; color:var(--danger);">⚠️ En la app, este grupo tiene décimas aplicadas a su nota sumativa. Lirmi calcula su propio promedio con las notas individuales, así que esas décimas no pasan. Agrégalas en Lirmi.</p>` : ''}
 
     <p style="font-weight:700; margin:14px 0 4px;">II. Si Lirmi ya tiene una nota distinta a la de la app</p>
